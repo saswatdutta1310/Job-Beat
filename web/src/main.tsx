@@ -1,8 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import "./styles/tokens.css";
+import "./styles/global.css";
+import { applyTheme, getStoredTheme } from "./theme";
 import App from "./App.tsx";
-import "./index.css";
+
+applyTheme(getStoredTheme());
 
 const queryClient = new QueryClient({
   defaultOptions: {
