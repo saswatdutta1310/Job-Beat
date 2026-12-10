@@ -1,30 +1,35 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
-import { useFleet } from "./api/hooks";
+import { HashRouter, Link, Route, Routes } from "react-router-dom";
+import { Layout } from "./components/Layout";
+import { FleetPage } from "./pages/FleetPage";
+import { JobDetailPage } from "./pages/JobDetailPage";
 
-function HomeRawFleet() {
-  const { data, isLoading, isError, error } = useFleet();
-
+function NotFoundPage() {
   return (
-    <main style={{ padding: "1.5rem", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>
-      <h1>Jobbeat Fleet (Raw)</h1>
-      {isLoading && <p>Loading fleet...</p>}
-      {isError && (
-        <p role="alert" style={{ color: "#f87171" }}>
-          Error loading fleet: {error instanceof Error ? error.message : String(error)}
-        </p>
-      )}
-      {data && <pre>{JSON.stringify(data, null, 2)}</pre>}
-    </main>
+    <div className="panel panel-body" style={{ display: "grid", gap: "0.75rem", maxWidth: "460px" }}>
+      <h1 style={{ fontSize: "1.125rem", fontWeight: 650 }}>Page not found</h1>
+      <p style={{ color: "var(--text-muted)", fontSize: "0.875rem" }}>
+        The requested route does not exist.
+      </p>
+      <div>
+        <Link to="/" className="nav-link" style={{ borderColor: "var(--border)" }}>
+          Return to fleet
+        </Link>
+      </div>
+    </div>
   );
 }
 
 export function App() {
   return (
-    <BrowserRouter>
+    <HashRouter>
       <Routes>
-        <Route path="/" element={<HomeRawFleet />} />
+        <Route element={<Layout />}>
+          <Route path="/" element={<FleetPage />} />
+          <Route path="/jobs/:id" element={<JobDetailPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
       </Routes>
-    </BrowserRouter>
+    </HashRouter>
   );
 }
 
