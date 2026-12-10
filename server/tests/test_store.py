@@ -24,8 +24,8 @@ def test_data_survives_restart(tmp_path):
     db = str(tmp_path / "jobbeat.db")
     s1 = Store(db)
     s1.heartbeat(_hb())
-    s1.report_run(_report())
     s1.report_run(_report(exit_code=1, started=datetime.now(UTC) - timedelta(hours=1)))
+    s1.report_run(_report())
 
     s2 = Store(db)  # "restart": brand-new process would open the same file
     fleet = s2.fleet()
