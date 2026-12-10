@@ -36,6 +36,12 @@ def test_ingest_failed_run_gets_diagnosis():
         "source": "cron", "started_at": start.isoformat(),
         "finished_at": (start + timedelta(seconds=3)).isoformat(),
         "exit_code": 137, "log_tail": [],
+        "host_events": [{
+            "ts": (start + timedelta(seconds=2)).isoformat(), "source": "journal",
+            "line": "Out of memory: Killed process 4121 (pg_dump) "
+                    "anon-rss:4194304kB",
+        }],
     })
     assert r.status_code == 201
     assert r.json()["diagnosis"]["kind"] == "oom"
+    assert r.json()["diagnosis"]["summary"].startswith("x failed: killed by OOM")

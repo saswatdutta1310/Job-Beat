@@ -315,7 +315,9 @@ class Store:
             id=run_id, job_id=job_id,
             status=RunStatus.success if ok else RunStatus.failed,
             started_at=started_at, finished_at=finished_at, duration_s=duration,
-            exit_code=r.exit_code, diagnosis=diagnose(r.exit_code, r.log_tail),
+            exit_code=r.exit_code,
+            diagnosis=diagnose(r.exit_code, r.log_tail, r.host_events,
+                               r.job_name, started_at),
             log_tail=r.log_tail,
         )
         self._save_run(run)
