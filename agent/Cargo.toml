@@ -1,0 +1,9 @@
+[package]
+name = "jobbeat-agent"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+# Intentionally dependency-free stub. Hermes adds reqwest/rustls (mTLS),
+# serde, tokio etc. when implementing heartbeat + ingest.
+[dependencies]
