@@ -91,19 +91,23 @@ def test_wal_and_schema_version(tmp_path):
     assert version == SCHEMA_VERSION
 
 
-def test_v1_database_migrates_to_v2(tmp_path):
+def test_v1_database_migrates_forward(tmp_path):
     db = str(tmp_path / "j.db")
     s = Store(db)
     with s._db:  # simulate a pre-H2 database
         s._db.execute("ALTER TABLE hosts DROP COLUMN clock_skew_s")
+        s._db.execute("DROP TABLE alert_log")
         s._db.execute("UPDATE schema_version SET version = 1")
     del s
 
-    s2 = Store(db)  # reopening applies migration v2
+    s2 = Store(db)  # reopening applies migrations v2 and v3
     version = s2._db.execute("SELECT MAX(version) FROM schema_version").fetchone()[0]
     assert version == SCHEMA_VERSION
     cols = {r[1] for r in s2._db.execute("PRAGMA table_info(hosts)")}
     assert "clock_skew_s" in cols
+    tables = {r[0] for r in s2._db.execute(
+        "SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "alert_log" in tables
 
 
 def test_default_path_is_data_dir_and_env_overrides(tmp_path, monkeypatch):
