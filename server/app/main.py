@@ -12,12 +12,25 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 
+from .alerts import AlertRouter, TelegramChannel, WebhookChannel
 from .models import Fleet, HeartbeatIn, JobDetail, Run, RunReportIn
 from .store import Store, seed
 
 DEADMAN_TICK_S = 15  # dead-man sweep cadence
 
 logger = logging.getLogger("jobbeat")
+
+
+def _build_channels() -> list:
+    channels = []
+    if os.getenv("JOBBEAT_WEBHOOK_URL"):
+        channels.append(WebhookChannel(os.environ["JOBBEAT_WEBHOOK_URL"]))
+    if os.getenv("JOBBEAT_TELEGRAM_TOKEN") and os.getenv("JOBBEAT_TELEGRAM_CHAT_ID"):
+        channels.append(TelegramChannel(
+            os.environ["JOBBEAT_TELEGRAM_TOKEN"],
+            os.environ["JOBBEAT_TELEGRAM_CHAT_ID"],
+        ))
+    return channels
 
 
 async def _deadman_loop() -> None:
@@ -32,12 +45,14 @@ async def _deadman_loop() -> None:
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     task = asyncio.create_task(_deadman_loop())
+    alert_router.start()  # background delivery thread (retry/backoff inside)
     yield
     task.cancel()
     try:
         await task
     except asyncio.CancelledError:
         pass
+    alert_router.stop()
 
 
 app = FastAPI(title="Jobbeat", version="0.1.0", lifespan=_lifespan)
@@ -55,6 +70,11 @@ if os.getenv("JOBBEAT_SEED") == "1":
     seed(store)
 else:
     store = Store()
+
+# Alert transitions detected by the store are queued for background delivery;
+# channel env config is optional (no env -> no channels, alerts only logged).
+alert_router = AlertRouter(store, _build_channels())
+store.alert_hook = alert_router.handle
 
 
 @app.get("/healthz")

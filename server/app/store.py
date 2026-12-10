@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import random
 import sqlite3
@@ -40,7 +41,9 @@ from .models import (
     RunStatus,
 )
 
-SCHEMA_VERSION = 2
+logger = logging.getLogger("jobbeat.store")
+
+SCHEMA_VERSION = 3
 
 _MIGRATIONS: list[str] = [
     # v1
@@ -82,6 +85,17 @@ _MIGRATIONS: list[str] = [
     """
     ALTER TABLE hosts ADD COLUMN clock_skew_s REAL;
     """,
+    # v3: alert dedupe/audit log (H4)
+    """
+    CREATE TABLE alert_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    CREATE INDEX ix_alert_log_subject ON alert_log (subject, kind, created_at DESC);
+    """,
 ]
 
 _DEFAULT_DB = Path("data") / "jobbeat.db"
@@ -109,6 +123,9 @@ class Store:
         self.path = path if path is not None else os.getenv("JOBBEAT_DB", str(_DEFAULT_DB))
         # Injectable clock so dead-man tests never sleep.
         self._now = now_fn or _now
+        # Set by main.py to an AlertRouter.handle; store only reports
+        # transitions, never delivers (a bad channel must not touch ingest).
+        self.alert_hook: Callable[[dict], None] | None = None
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
@@ -238,12 +255,16 @@ class Store:
         # offset > 0 means the agent clock is behind the server.
         now = self._now()
         offset = (now - hb.sent_at).total_seconds()
+        prev = self._host_by_id(hb.host_id)
         self._save_host(
             Host(
                 id=hb.host_id, hostname=hb.hostname, agent_version=hb.agent_version,
                 last_seen=now, online=True, clock_skew_s=offset,
             )
         )
+        # A heartbeat after an offline period IS the host's recovery transition.
+        if prev is not None and not prev.online:
+            self._emit_alert(kind="recovered", host_id=hb.host_id, hostname=hb.hostname)
 
     @staticmethod
     def _cron_next(schedule: str, source: JobSource, after: datetime) -> datetime | None:
@@ -299,6 +320,7 @@ class Store:
         )
         self._save_run(run)
         prev = self._get_job(job_id)
+        prev_status = prev.status if prev else None
         self._save_job(
             Job(
                 id=job_id, host_id=r.host_id, name=r.job_name, command=r.command,
@@ -309,7 +331,45 @@ class Store:
                 next_expected_at=self._cron_next(r.schedule, r.source, finished_at),
             )
         )
+        # Alert on transitions only; a flapping job is silenced by the
+        # cooldown in AlertRouter (persisted in alert_log).
+        if ok and prev_status in (JobStatus.failing, JobStatus.late):
+            self._emit_alert(kind="recovered", job_id=job_id, host_id=r.host_id,
+                            job_name=r.job_name)
+        elif not ok and prev_status != JobStatus.failing:
+            self._emit_alert(
+                kind="failed", job_id=job_id, host_id=r.host_id, job_name=r.job_name,
+                diagnosis_summary=run.diagnosis.summary if run.diagnosis else None,
+                exit_code=r.exit_code,
+            )
         return run, True
+
+    # ---- alert dedupe (H4) -------------------------------------------------
+    def alert_recently(self, subject: str, kind: str, window_s: float) -> bool:
+        cutoff = (self._now() - timedelta(seconds=window_s)).isoformat()
+        with self._lock:
+            row = self._db.execute(
+                "SELECT 1 FROM alert_log WHERE subject = ? AND kind = ? AND created_at >= ? "
+                "LIMIT 1", (subject, kind, cutoff),
+            ).fetchone()
+        return row is not None
+
+    def record_alert(self, subject: str, kind: str, payload: str) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "INSERT INTO alert_log (subject, kind, payload, created_at) "
+                "VALUES (?, ?, ?, ?)",
+                (subject, kind, payload, self._now().isoformat()),
+            )
+
+    def _emit_alert(self, **event: object) -> None:
+        """Report a state transition to the alert hook (never raises)."""
+        if self.alert_hook is None:
+            return
+        try:
+            self.alert_hook(dict(event))  # type: ignore[arg-type]
+        except Exception:  # alerting must never break ingest or the sweeper
+            logger.exception("alert hook failed for %s", event.get("kind"))
 
     # ---- dead-man detection (H3) ------------------------------------------
     def check_deadman(self) -> int:
@@ -326,6 +386,11 @@ class Store:
             online = (now - host.last_seen).total_seconds() <= OFFLINE_AFTER_S
             if online != host.online:
                 self._save_host(host.model_copy(update={"online": online}))
+                self._emit_alert(
+                    kind="host_offline" if not online else "recovered",
+                    host_id=host.id, hostname=host.hostname,
+                    silent_s=round((now - host.last_seen).total_seconds()),
+                )
 
         # 2. Jobs: past next_expected_at + grace while their host is reachable.
         for job in self._all_jobs():
@@ -335,6 +400,8 @@ class Store:
             if host is None or not host.online:
                 continue  # an offline host's jobs can't be judged late
             grace = timedelta(seconds=self._grace_s(job))
+            prev_status = job.status
+            late_alerted = False
             while job.next_expected_at is not None and job.next_expected_at + grace <= now:
                 slot = job.next_expected_at
                 missed_id = f"missed-{job.id}-{slot.isoformat()}"
@@ -352,6 +419,11 @@ class Store:
                     "status": JobStatus.late, "next_expected_at": nxt,
                 })
                 self._save_job(job)
+                if not late_alerted and prev_status != JobStatus.late:
+                    self._emit_alert(kind="late", job_id=job.id, host_id=job.host_id,
+                                     job_name=job.name,
+                                     next_expected_at=slot.isoformat())
+                    late_alerted = True
         return missed_recorded
 
     def _all_hosts(self) -> list[Host]:
