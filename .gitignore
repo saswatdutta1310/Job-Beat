@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+jobbeat.db
+*.sqlite3
+data/
+target/
+node_modules/
+web/dist/
+.env
+.DS_Store

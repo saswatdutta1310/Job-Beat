@@ -1,0 +1,14 @@
+services:
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      JOBBEAT_DB: /data/jobbeat.db
+      JOBBEAT_SEED: "0"   # set to 1 to serve fake fleet data (frontend dev)
+    volumes:
+      - jobbeat-data:/data
+volumes:
+  jobbeat-data:
