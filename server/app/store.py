@@ -16,8 +16,11 @@ import os
 import random
 import sqlite3
 import threading
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+from croniter import CroniterBadCronError, CroniterBadDateError, croniter
 
 from .forensics import diagnose
 from .models import (
@@ -83,6 +86,12 @@ _MIGRATIONS: list[str] = [
 
 _DEFAULT_DB = Path("data") / "jobbeat.db"
 
+# Host is offline when its last heartbeat is older than this.
+OFFLINE_AFTER_S = 60.0
+# Absolute floor for a job's grace window; the default is
+# max(60s, 10% of the schedule interval). JOBBEAT_GRACE_S pins it flat.
+MIN_GRACE_S = 60.0
+
 
 def _now() -> datetime:
     return datetime.now(UTC)
@@ -95,8 +104,11 @@ def _iso(dt: datetime | None) -> str | None:
 class Store:
     """SQLite persistence. Thread-safe: routes run in FastAPI's threadpool."""
 
-    def __init__(self, path: str | None = None) -> None:
+    def __init__(self, path: str | None = None,
+                 now_fn: Callable[[], datetime] | None = None) -> None:
         self.path = path if path is not None else os.getenv("JOBBEAT_DB", str(_DEFAULT_DB))
+        # Injectable clock so dead-man tests never sleep.
+        self._now = now_fn or _now
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
@@ -224,13 +236,44 @@ class Store:
     # ---- writes (ingest) -----------------------------------------------
     def heartbeat(self, hb: HeartbeatIn) -> None:
         # offset > 0 means the agent clock is behind the server.
-        offset = (_now() - hb.sent_at).total_seconds()
+        now = self._now()
+        offset = (now - hb.sent_at).total_seconds()
         self._save_host(
             Host(
                 id=hb.host_id, hostname=hb.hostname, agent_version=hb.agent_version,
-                last_seen=_now(), online=True, clock_skew_s=offset,
+                last_seen=now, online=True, clock_skew_s=offset,
             )
         )
+
+    @staticmethod
+    def _cron_next(schedule: str, source: JobSource, after: datetime) -> datetime | None:
+        """Next occurrence of `schedule` strictly after `after` (server clock).
+
+        TODO(H5+): parse systemd OnCalendar strings; until then systemd jobs
+        have no next_expected_at and dead-man detection skips them.
+        """
+        if source != JobSource.cron:
+            return None
+        try:
+            return croniter(schedule, after).get_next(datetime)
+        except (CroniterBadCronError, CroniterBadDateError, ValueError):
+            return None
+
+    def _grace_s(self, job: Job) -> float:
+        pinned = os.getenv("JOBBEAT_GRACE_S")
+        if pinned is not None:
+            try:
+                return max(1.0, float(pinned))
+            except ValueError:
+                pass
+        nxt = job.next_expected_at
+        if nxt is None:
+            return MIN_GRACE_S
+        following = self._cron_next(job.schedule, job.source, nxt)
+        if following is None:
+            return MIN_GRACE_S
+        interval = (following - nxt).total_seconds()
+        return max(MIN_GRACE_S, 0.1 * interval)
 
     def report_run(self, r: RunReportIn) -> tuple[Run, bool]:
         """Ingest one run. Returns (run, created); created=False on a duplicate."""
@@ -263,9 +306,68 @@ class Store:
                 status=JobStatus.ok if ok else JobStatus.failing,
                 last_run_at=finished_at, last_duration_s=duration,
                 baseline_duration_s=prev.baseline_duration_s if prev else duration,
+                next_expected_at=self._cron_next(r.schedule, r.source, finished_at),
             )
         )
         return run, True
+
+    # ---- dead-man detection (H3) ------------------------------------------
+    def check_deadman(self) -> int:
+        """Mark overdue jobs late, record missed runs, expire silent hosts.
+
+        Called by the background sweeper in main.py. Returns the number of
+        missed runs recorded in this pass.
+        """
+        now = self._now()
+        missed_recorded = 0
+
+        # 1. Hosts: offline once their heartbeat is older than OFFLINE_AFTER_S.
+        for host in self._all_hosts():
+            online = (now - host.last_seen).total_seconds() <= OFFLINE_AFTER_S
+            if online != host.online:
+                self._save_host(host.model_copy(update={"online": online}))
+
+        # 2. Jobs: past next_expected_at + grace while their host is reachable.
+        for job in self._all_jobs():
+            if job.next_expected_at is None:
+                continue
+            host = self._host_by_id(job.host_id)
+            if host is None or not host.online:
+                continue  # an offline host's jobs can't be judged late
+            grace = timedelta(seconds=self._grace_s(job))
+            while job.next_expected_at is not None and job.next_expected_at + grace <= now:
+                slot = job.next_expected_at
+                missed_id = f"missed-{job.id}-{slot.isoformat()}"
+                if self._get_run(missed_id) is None:
+                    self._save_run(Run(
+                        id=missed_id, job_id=job.id, status=RunStatus.missed,
+                        started_at=slot, finished_at=None, duration_s=None,
+                        exit_code=None, diagnosis=None, log_tail=[],
+                    ))
+                    missed_recorded += 1
+                nxt = self._cron_next(job.schedule, job.source, slot)
+                if nxt is None or nxt <= slot:
+                    break
+                job = job.model_copy(update={
+                    "status": JobStatus.late, "next_expected_at": nxt,
+                })
+                self._save_job(job)
+        return missed_recorded
+
+    def _all_hosts(self) -> list[Host]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM hosts ORDER BY id").fetchall()
+        return [_row_to_host(r) for r in rows]
+
+    def _all_jobs(self) -> list[Job]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM jobs ORDER BY id").fetchall()
+        return [_row_to_job(r) for r in rows]
+
+    def _host_by_id(self, host_id: str) -> Host | None:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM hosts WHERE id = ?", (host_id,)).fetchone()
+        return _row_to_host(row) if row else None
 
 
 # ---- row mappers -----------------------------------------------------------

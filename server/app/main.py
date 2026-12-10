@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import asyncio
+import logging
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -12,7 +15,32 @@ from fastapi.staticfiles import StaticFiles
 from .models import Fleet, HeartbeatIn, JobDetail, Run, RunReportIn
 from .store import Store, seed
 
-app = FastAPI(title="Jobbeat", version="0.1.0")
+DEADMAN_TICK_S = 15  # dead-man sweep cadence
+
+logger = logging.getLogger("jobbeat")
+
+
+async def _deadman_loop() -> None:
+    while True:
+        try:
+            store.check_deadman()
+        except Exception:  # a bad tick must not kill the sweeper
+            logger.exception("dead-man sweep failed")
+        await asyncio.sleep(DEADMAN_TICK_S)
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    task = asyncio.create_task(_deadman_loop())
+    yield
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+
+
+app = FastAPI(title="Jobbeat", version="0.1.0", lifespan=_lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],  # Vite dev server
