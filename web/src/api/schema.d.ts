@@ -201,6 +201,11 @@ export interface components {
             last_seen: string;
             /** Online */
             online: boolean;
+            /**
+             * Clock Skew S
+             * @description server_now - agent_sent_at at last heartbeat; |skew| > 300 means the host clock is untrustworthy
+             */
+            clock_skew_s?: number | null;
         };
         /** Job */
         Job: {
@@ -329,6 +334,11 @@ export interface components {
              * @default []
              */
             log_tail: string[];
+            /**
+             * Run Id
+             * @description Agent-generated run ID; dedupe key on the server. If omitted, the server derives a deterministic ID from host_id + job_name + started_at.
+             */
+            run_id?: string | null;
         };
         /**
          * RunStatus
@@ -508,7 +518,7 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
