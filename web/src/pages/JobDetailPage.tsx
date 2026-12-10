@@ -4,6 +4,7 @@ import type { DiagnosisKind, Run } from "../api/client";
 import { ApiError } from "../api/client";
 import { useFleet, useJob } from "../api/hooks";
 import { DurationSparkline } from "../components/DurationSparkline";
+import { ForensicsPanel } from "../components/ForensicsPanel";
 import {
   AlertOctagonIcon,
   ArrowLeftIcon,
@@ -205,6 +206,12 @@ export function JobDetailPage() {
             </div>
           </div>
 
+          {/* Hero Forensics first when the selected run failed or has a diagnosis */}
+          {selectedRun &&
+            (selectedRun.status === "failed" || Boolean(selectedRun.diagnosis)) && (
+              <ForensicsPanel run={selectedRun} nowMs={nowMs} />
+            )}
+
           {/* Duration & Drift Panel */}
           <div className="panel">
             <div className="panel-header">
@@ -263,47 +270,12 @@ export function JobDetailPage() {
             </div>
           </div>
 
-          {/* Selected Run Summary (A5 expands into hero Failure Forensics panel) */}
-          {selectedRun && (
-            <div className="panel">
-              <div className="panel-header">
-                <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
-                  <h2 className="panel-title">Selected run</h2>
-                  <code className="mono" style={{ fontSize: "0.75rem", color: "var(--text-dim)" }}>
-                    {selectedRun.id}
-                  </code>
-                </div>
-                <StatusBadge status={selectedRun.status} />
-              </div>
-              <div className="panel-body run-selection-banner">
-                <div style={{ display: "grid", gap: "0.35rem" }}>
-                  {selectedRun.diagnosis ? (
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-                      <span className="diagnosis-marker">
-                        <AlertOctagonIcon />
-                        <span>{DIAGNOSIS_LABELS[selectedRun.diagnosis.kind]}</span>
-                      </span>
-                      <strong style={{ fontSize: "0.9375rem" }}>
-                        {selectedRun.diagnosis.summary}
-                      </strong>
-                    </div>
-                  ) : (
-                    <span style={{ color: "var(--text-muted)", fontSize: "0.875rem" }}>
-                      Started{" "}
-                      <time
-                        dateTime={selectedRun.started_at}
-                        title={formatAbsoluteTime(selectedRun.started_at)}
-                      >
-                        {formatRelativeTime(selectedRun.started_at, nowMs)}
-                      </time>{" "}
-                      · Duration {formatDuration(selectedRun.duration_s)} · Exit code{" "}
-                      <code className="mono">{selectedRun.exit_code ?? "—"}</code>
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
+          {/* Calm Selected Run Panel when healthy/non-diagnosed */}
+          {selectedRun &&
+            selectedRun.status !== "failed" &&
+            !selectedRun.diagnosis && (
+              <ForensicsPanel run={selectedRun} nowMs={nowMs} />
+            )}
 
           {/* Run History Table */}
           <div className="panel">

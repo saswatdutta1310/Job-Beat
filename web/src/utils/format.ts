@@ -85,3 +85,21 @@ export function formatAbsoluteTime(iso: string | null | undefined): string {
   }
   return ABS_TIME_FMT.format(date);
 }
+
+const CLOCK_TIME_FMT = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+});
+
+export function formatClockTime(iso: string | null | undefined): string {
+  if (!iso) {
+    return "—";
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  return CLOCK_TIME_FMT.format(date);
+}
