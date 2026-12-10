@@ -18,9 +18,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-store = Store()
 if os.getenv("JOBBEAT_SEED") == "1":
+    # Seed mode is the frontend's dev fixture: keep it in memory so it can
+    # never pollute a real database.
+    store = Store(":memory:")
     seed(store)
+else:
+    store = Store()
 
 
 @app.get("/healthz")

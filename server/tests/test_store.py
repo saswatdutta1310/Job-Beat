@@ -1,8 +1,9 @@
 """H1: SQLite persistence behind the same Store interface."""
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from app.models import HeartbeatIn, JobStatus, RunReportIn, RunStatus
-from app.store import Store, seed
+from app.store import SCHEMA_VERSION, Store, seed
 
 
 def _hb() -> HeartbeatIn:
@@ -64,3 +65,39 @@ def test_job_runs_limit(tmp_path):
     seed(s)
     assert len(s.job_runs("db-01:backup-db", 3)) == 3
     assert s.job_runs("nope", 5) is None
+
+
+def test_wal_and_schema_version(tmp_path):
+    s = Store(str(tmp_path / "j.db"))
+    mode = s._db.execute("PRAGMA journal_mode").fetchone()[0]
+    assert mode == "wal"
+    version = s._db.execute("SELECT version FROM schema_version").fetchone()[0]
+    assert version == SCHEMA_VERSION
+
+
+def test_default_path_is_data_dir_and_env_overrides(tmp_path, monkeypatch):
+    monkeypatch.delenv("JOBBEAT_DB", raising=False)
+    monkeypatch.chdir(tmp_path)
+    s = Store()
+    assert s.path == str(Path("data") / "jobbeat.db")
+    assert (tmp_path / "data" / "jobbeat.db").exists()
+    del s
+
+    env_db = tmp_path / "env.db"
+    monkeypatch.setenv("JOBBEAT_DB", str(env_db))
+    s = Store()
+    assert s.path == str(env_db)
+
+
+def test_diagnosis_and_log_tail_roundtrip(tmp_path):
+    db = str(tmp_path / "j.db")
+    s1 = Store(db)
+    r = _report(exit_code=1)
+    r = r.model_copy(update={"log_tail": ["No space left on device"]})
+    s1.report_run(r)
+
+    s2 = Store(db)  # fresh store, same file: JSON columns must come back
+    run = s2.job_detail("h1:backup").runs[0]
+    assert run.diagnosis is not None
+    assert run.diagnosis.kind.value == "disk_full"
+    assert run.log_tail == ["No space left on device"]
