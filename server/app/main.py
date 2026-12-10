@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 
 from .models import Fleet, HeartbeatIn, JobDetail, Run, RunReportIn
@@ -56,16 +58,33 @@ def get_runs(job_id: str, limit: int = Query(50, ge=1, le=500)) -> list[Run]:
 
 
 # ---- ingest API (agent writes these) ------------------------------------
-# TODO(Hermes): mTLS client-cert auth; dev mode is unauthenticated.
+# TODO(Hermes): mTLS client-cert auth; dev bearer token is the interim measure.
 
-@app.post("/ingest/v1/heartbeat", status_code=204)
+_bearer = HTTPBearer(auto_error=False)
+
+
+def _require_token(
+    creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> None:
+    """When JOBBEAT_TOKEN is set, ingest requires 'Authorization: Bearer <token>'.
+
+    Read per-request (not at import) so tests can toggle it with monkeypatch.
+    """
+    token = os.getenv("JOBBEAT_TOKEN")
+    if token is not None and (creds is None or creds.credentials != token):
+        raise HTTPException(401, "missing or invalid bearer token")
+
+
+@app.post("/ingest/v1/heartbeat", status_code=204, dependencies=[Depends(_require_token)])
 def heartbeat(hb: HeartbeatIn) -> None:
     store.heartbeat(hb)
 
 
-@app.post("/ingest/v1/runs", response_model=Run, status_code=201)
-def report_run(report: RunReportIn) -> Run:
-    return store.report_run(report)
+@app.post("/ingest/v1/runs", response_model=Run, dependencies=[Depends(_require_token)])
+def report_run(report: RunReportIn, response: Response) -> Run:
+    run, created = store.report_run(report)
+    response.status_code = 201 if created else 200  # duplicate retries are idempotent
+    return run
 
 
 # Serve the built dashboard if present (must be mounted last).

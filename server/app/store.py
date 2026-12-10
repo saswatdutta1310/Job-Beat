@@ -10,12 +10,12 @@ so later parts can evolve the layout. WAL keeps readers off the writer's tail.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import random
 import sqlite3
 import threading
-import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -37,7 +37,7 @@ from .models import (
     RunStatus,
 )
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _MIGRATIONS: list[str] = [
     # v1
@@ -75,6 +75,10 @@ _MIGRATIONS: list[str] = [
     );
     CREATE INDEX ix_runs_job_started ON runs (job_id, started_at DESC);
     """,
+    # v2: clock-skew tracking on hosts (H2). runs.id is the run_id dedupe key.
+    """
+    ALTER TABLE hosts ADD COLUMN clock_skew_s REAL;
+    """,
 ]
 
 _DEFAULT_DB = Path("data") / "jobbeat.db"
@@ -105,28 +109,28 @@ class Store:
 
     def _migrate(self) -> None:
         self._db.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)")
-        row = self._db.execute("SELECT version FROM schema_version").fetchone()
-        current = row["version"] if row else 0
+        row = self._db.execute("SELECT MAX(version) FROM schema_version").fetchone()
+        current = (row[0] if row else 0) or 0  # MAX is NULL on a fresh table
         for version in range(current, SCHEMA_VERSION):
             with self._db:
                 self._db.executescript(_MIGRATIONS[version])
+                # single row: replace any earlier version marker
+                self._db.execute("DELETE FROM schema_version")
                 self._db.execute(
-                    "INSERT INTO schema_version (version) VALUES (?) "
-                    "ON CONFLICT DO UPDATE SET version = excluded.version",
-                    (version + 1,),
+                    "INSERT INTO schema_version (version) VALUES (?)", (version + 1,)
                 )
 
     # ---- internal helpers ------------------------------------------------
     def _save_host(self, host: Host) -> None:
         with self._lock, self._db:
             self._db.execute(
-                "INSERT INTO hosts (id, hostname, agent_version, last_seen, online) "
-                "VALUES (?, ?, ?, ?, ?) "
+                "INSERT INTO hosts (id, hostname, agent_version, last_seen, online, "
+                "clock_skew_s) VALUES (?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(id) DO UPDATE SET hostname=excluded.hostname, "
                 "agent_version=excluded.agent_version, last_seen=excluded.last_seen, "
-                "online=excluded.online",
+                "online=excluded.online, clock_skew_s=excluded.clock_skew_s",
                 (host.id, host.hostname, host.agent_version,
-                 host.last_seen.isoformat(), int(host.online)),
+                 host.last_seen.isoformat(), int(host.online), host.clock_skew_s),
             )
 
     def _save_job(self, job: Job) -> None:
@@ -167,6 +171,19 @@ class Store:
             row = self._db.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
         return _row_to_job(row) if row else None
 
+    def _get_run(self, run_id: str) -> Run | None:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+        return _row_to_run(row) if row else None
+
+    def _host_skew_s(self, host_id: str) -> float:
+        """Clock offset (server - agent) from the host's last heartbeat."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT clock_skew_s FROM hosts WHERE id = ?", (host_id,)
+            ).fetchone()
+        return row["clock_skew_s"] if row and row["clock_skew_s"] is not None else 0.0
+
     # ---- reads ----------------------------------------------------------
     def fleet(self) -> Fleet:
         with self._lock:
@@ -206,21 +223,34 @@ class Store:
 
     # ---- writes (ingest) -----------------------------------------------
     def heartbeat(self, hb: HeartbeatIn) -> None:
+        # offset > 0 means the agent clock is behind the server.
+        offset = (_now() - hb.sent_at).total_seconds()
         self._save_host(
             Host(
                 id=hb.host_id, hostname=hb.hostname, agent_version=hb.agent_version,
-                last_seen=_now(), online=True,
+                last_seen=_now(), online=True, clock_skew_s=offset,
             )
         )
 
-    def report_run(self, r: RunReportIn) -> Run:
+    def report_run(self, r: RunReportIn) -> tuple[Run, bool]:
+        """Ingest one run. Returns (run, created); created=False on a duplicate."""
         job_id = f"{r.host_id}:{r.job_name}"
+        run_id = r.run_id or hashlib.sha256(
+            f"{r.host_id}:{r.job_name}:{r.started_at}".encode()
+        ).hexdigest()[:12]
+        if (existing := self._get_run(run_id)) is not None:
+            return existing, False
+
+        # Normalize agent timestamps with the host's measured clock offset.
+        offset = timedelta(seconds=self._host_skew_s(r.host_id))
+        started_at = r.started_at + offset
+        finished_at = r.finished_at + offset
         duration = (r.finished_at - r.started_at).total_seconds()
         ok = r.exit_code == 0
         run = Run(
-            id=uuid.uuid4().hex[:12], job_id=job_id,
+            id=run_id, job_id=job_id,
             status=RunStatus.success if ok else RunStatus.failed,
-            started_at=r.started_at, finished_at=r.finished_at, duration_s=duration,
+            started_at=started_at, finished_at=finished_at, duration_s=duration,
             exit_code=r.exit_code, diagnosis=diagnose(r.exit_code, r.log_tail),
             log_tail=r.log_tail,
         )
@@ -231,18 +261,19 @@ class Store:
                 id=job_id, host_id=r.host_id, name=r.job_name, command=r.command,
                 schedule=r.schedule, source=r.source,
                 status=JobStatus.ok if ok else JobStatus.failing,
-                last_run_at=r.finished_at, last_duration_s=duration,
+                last_run_at=finished_at, last_duration_s=duration,
                 baseline_duration_s=prev.baseline_duration_s if prev else duration,
             )
         )
-        return run
+        return run, True
 
 
 # ---- row mappers -----------------------------------------------------------
 
 def _row_to_host(r: sqlite3.Row) -> Host:
     return Host(id=r["id"], hostname=r["hostname"], agent_version=r["agent_version"],
-                last_seen=datetime.fromisoformat(r["last_seen"]), online=bool(r["online"]))
+                last_seen=datetime.fromisoformat(r["last_seen"]), online=bool(r["online"]),
+                clock_skew_s=r["clock_skew_s"])
 
 
 def _row_to_job(r: sqlite3.Row) -> Job:

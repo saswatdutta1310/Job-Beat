@@ -58,6 +58,11 @@ class Host(BaseModel):
     agent_version: str
     last_seen: datetime
     online: bool
+    clock_skew_s: float | None = Field(
+        default=None,
+        description="server_now - agent_sent_at at last heartbeat; |skew| > 300 means the "
+                    "host clock is untrustworthy",
+    )
 
 
 class Job(BaseModel):
@@ -126,3 +131,8 @@ class RunReportIn(BaseModel):
     finished_at: datetime
     exit_code: int
     log_tail: list[str] = []
+    run_id: str | None = Field(
+        default=None,
+        description="Agent-generated run ID; dedupe key on the server. If omitted, the "
+                    "server derives a deterministic ID from host_id + job_name + started_at.",
+    )

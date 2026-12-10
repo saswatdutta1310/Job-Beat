@@ -167,7 +167,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/ingest/v1/runs": {
@@ -185,7 +190,7 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -205,7 +210,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     }
   },
@@ -404,6 +414,18 @@
           "online": {
             "type": "boolean",
             "title": "Online"
+          },
+          "clock_skew_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clock Skew S",
+            "description": "server_now - agent_sent_at at last heartbeat; |skew| > 300 means the host clock is untrustworthy"
           }
         },
         "type": "object",
@@ -743,6 +765,18 @@
             "type": "array",
             "title": "Log Tail",
             "default": []
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id",
+            "description": "Agent-generated run ID; dedupe key on the server. If omitted, the server derives a deterministic ID from host_id + job_name + started_at."
           }
         },
         "type": "object",
@@ -807,6 +841,12 @@
           "type"
         ],
         "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
       }
     }
   }

@@ -67,12 +67,43 @@ def test_job_runs_limit(tmp_path):
     assert s.job_runs("nope", 5) is None
 
 
+def test_report_run_dedupe(tmp_path):
+    s = Store(str(tmp_path / "j.db"))
+    started = datetime.now(UTC)
+    run1, created1 = s.report_run(_report(started=started))
+    run2, created2 = s.report_run(_report(started=started))  # retry: identical report
+    assert created1 is True and created2 is False
+    assert run1.id == run2.id
+    assert len(s.job_detail("h1:backup").runs) == 1
+
+    # A genuinely different run still gets its own row.
+    _run3, created3 = s.report_run(
+        _report(started=started + timedelta(minutes=5)))
+    assert created3 is True
+    assert len(s.job_detail("h1:backup").runs) == 2
+
+
 def test_wal_and_schema_version(tmp_path):
     s = Store(str(tmp_path / "j.db"))
     mode = s._db.execute("PRAGMA journal_mode").fetchone()[0]
     assert mode == "wal"
     version = s._db.execute("SELECT version FROM schema_version").fetchone()[0]
     assert version == SCHEMA_VERSION
+
+
+def test_v1_database_migrates_to_v2(tmp_path):
+    db = str(tmp_path / "j.db")
+    s = Store(db)
+    with s._db:  # simulate a pre-H2 database
+        s._db.execute("ALTER TABLE hosts DROP COLUMN clock_skew_s")
+        s._db.execute("UPDATE schema_version SET version = 1")
+    del s
+
+    s2 = Store(db)  # reopening applies migration v2
+    version = s2._db.execute("SELECT MAX(version) FROM schema_version").fetchone()[0]
+    assert version == SCHEMA_VERSION
+    cols = {r[1] for r in s2._db.execute("PRAGMA table_info(hosts)")}
+    assert "clock_skew_s" in cols
 
 
 def test_default_path_is_data_dir_and_env_overrides(tmp_path, monkeypatch):
