@@ -100,8 +100,10 @@ def build_alert(event: dict, base_url: str, now: datetime) -> Alert:
 
     if kind == "failed":
         summary = event.get("diagnosis_summary")
-        text = (f"{job_name} on {hostname} failed: {summary}" if summary
-                else f"{job_name} on {hostname} failed (exit {event.get('exit_code')})")
+        if summary:  # forensics summaries already embed the job name
+            text = f"{summary} on {hostname}"
+        else:
+            text = f"{job_name} on {hostname} failed (exit {event.get('exit_code')})"
     elif kind == "late":
         text = (f"{job_name} on {hostname} is late: no run for its slot at "
                 f"{event.get('next_expected_at')}")

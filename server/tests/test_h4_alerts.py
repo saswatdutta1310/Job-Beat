@@ -43,12 +43,16 @@ def _setup(tmp_path, channels, cooldown_s=600.0):
 
 
 def _run(exit_code: int, started: datetime, name: str = "backup",
-         log_tail: list | None = None) -> RunReportIn:
+         log_tail: list | None = None, host_events: list | None = None) -> RunReportIn:
     return RunReportIn(
         host_id="h4", job_name=name, command="/bin/backup", schedule="0 2 * * *",
         source="cron", started_at=started, finished_at=started + timedelta(seconds=9),
-        exit_code=exit_code, log_tail=log_tail or [],
+        exit_code=exit_code, log_tail=log_tail or [], host_events=host_events or [],
     )
+
+
+OOM_EVENT = [{"ts": "2026-12-10T02:03:41+00:00", "source": "journal",
+              "line": "Out of memory: Killed process 4121 (pg_dump) anon-rss:4194304kB"}]
 
 
 def _kinds(channel: FakeChannel) -> list[str]:
@@ -63,12 +67,14 @@ def test_failing_job_alerts_once_and_recovers(tmp_path):
     router.drain()
     assert ch.sent == []
 
-    store.report_run(_run(137, clock.now + timedelta(minutes=1)))  # ok -> failing
+    store.report_run(_run(137, clock.now + timedelta(minutes=1),
+                         host_events=OOM_EVENT))  # ok -> failing
     router.drain()
     assert _kinds(ch) == ["failed"]
     # Failed-run alert leads with the diagnosis summary, not the exit code.
-    assert "SIGKILL" in ch.sent[0].text
-    assert ch.sent[0].text.startswith("backup on h4 failed:")
+    assert ch.sent[0].text.startswith("backup failed: killed by OOM at")
+    assert "RSS 4.3 GB" in ch.sent[0].text
+    assert ch.sent[0].text.endswith("on h4")
     assert ch.sent[0].link == "http://dash.example/#/jobs/h4%3Abackup"
 
     store.report_run(_run(1, clock.now + timedelta(minutes=6)))  # still failing
