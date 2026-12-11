@@ -240,7 +240,7 @@ mod tests {
         std::thread::spawn(move || {
             for conn in listener.incoming() {
                 let Ok(mut stream) = conn else { continue };
-                if !up2.load(Ordering::Relaxed) {
+                if !up2.load(Ordering::Acquire) {
                     continue; // drop the socket: server "down"
                 }
                 let mut data = Vec::new();
@@ -265,7 +265,9 @@ mod tests {
                 }
                 bodies2.lock().unwrap().push(String::from_utf8_lossy(&data).to_string());
                 stream
-                    .write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n")
+                    .write_all(
+                        b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    )
                     .unwrap();
             }
         });
@@ -296,7 +298,7 @@ mod tests {
         assert_eq!(pending(&dir).len(), 3, "failed sends keep their spool files");
 
         // Server up: everything drains oldest-first.
-        srv.up.store(true, Ordering::Relaxed);
+        srv.up.store(true, Ordering::Release);
         let r = drain_spool_with(&client, &cfg, &dir).await;
         assert_eq!(r.sent, 3);
         assert_eq!(r.errors, 0);
