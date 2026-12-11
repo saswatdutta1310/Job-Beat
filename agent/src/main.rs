@@ -586,7 +586,7 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
         Vec::new()
     };
 
-    let host_id = heartbeat::resolve_host_id();
+    let host_id = heartbeat::resolve_host_id(&heartbeat::load_config(None, |k| std::env::var(k).ok()));
     let run_id = format!(
         "run-{}-{}",
         name,

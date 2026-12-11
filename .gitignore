@@ -6,6 +6,7 @@ __pycache__/
 *.egg-info/
 jobbeat.db
 *.sqlite3
+certs/
 data/
 target/
 node_modules/

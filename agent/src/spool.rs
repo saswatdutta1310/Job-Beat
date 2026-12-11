@@ -280,6 +280,7 @@ mod tests {
             server_url: format!("http://{}", srv.addr),
             token: String::new(),
             heartbeat_interval_s: 15,
+            ..Config::default()
         };
         let client = reqwest::Client::new();
 
