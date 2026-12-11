@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Host, Job, JobStatus } from "../api/client";
 import { useFleet } from "../api/hooks";
+import { EmptyFleetState } from "../components/EmptyFleetState";
 import {
   AlertOctagonIcon,
   ClockAlertIcon,
@@ -10,6 +11,12 @@ import {
   ServerIcon,
   XIcon,
 } from "../components/Icons";
+import {
+  FreshnessIndicator,
+  UnreachableBanner,
+  useFailedSince,
+} from "../components/QueryStatus";
+import { FleetSkeleton } from "../components/Skeletons";
 import { StatusBadge } from "../components/StatusBadge";
 import {
   formatAbsoluteTime,
@@ -62,8 +69,17 @@ function isDurationDrifting(job: Job): boolean {
 
 export function FleetPage() {
   const navigate = useNavigate();
-  const { data, isLoading, isError, error } = useFleet();
-  const nowMs = useNow(15_000);
+  const {
+    data,
+    isLoading,
+    isError,
+    isFetching,
+    error,
+    dataUpdatedAt,
+    refetch,
+  } = useFleet();
+  const nowMs = useNow(1_000);
+  const failedSince = useFailedSince(isError, dataUpdatedAt);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -269,29 +285,30 @@ export function FleetPage() {
             Scheduled jobs and agent heartbeats across monitored hosts.
           </p>
         </div>
+
+        <FreshnessIndicator
+          dataUpdatedAt={dataUpdatedAt}
+          isError={isError}
+          isFetching={isFetching}
+          failedSince={failedSince}
+          nowMs={nowMs}
+        />
       </div>
 
-      {isLoading && (
-        <div className="panel panel-body" style={{ color: "var(--text-muted)" }}>
-          Loading fleet...
-        </div>
-      )}
-
       {isError && (
-        <div
-          role="alert"
-          className="panel panel-body"
-          style={{
-            borderColor: "var(--status-failing-border)",
-            background: "var(--status-failing-bg)",
-            color: "var(--status-failing)",
-          }}
-        >
-          Error loading fleet: {error instanceof Error ? error.message : String(error)}
-        </div>
+        <UnreachableBanner
+          error={error}
+          onRetry={() => void refetch()}
+          isFetching={isFetching}
+          hasStaleData={Boolean(data)}
+        />
       )}
 
-      {data && summary && (
+      {isLoading && !data && <FleetSkeleton />}
+
+      {data && data.hosts.length === 0 && <EmptyFleetState />}
+
+      {data && data.hosts.length > 0 && summary && (
         <>
           {/* Summary Tiles */}
           <div className="summary-grid" aria-label="Fleet summary">

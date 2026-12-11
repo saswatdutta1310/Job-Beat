@@ -11,6 +11,12 @@ import {
   ClockAlertIcon,
   ServerIcon,
 } from "../components/Icons";
+import {
+  FreshnessIndicator,
+  UnreachableBanner,
+  useFailedSince,
+} from "../components/QueryStatus";
+import { JobDetailSkeleton } from "../components/Skeletons";
 import { StatusBadge } from "../components/StatusBadge";
 import {
   formatAbsoluteTime,
@@ -39,11 +45,21 @@ function formatRatio(ratio: number): string {
 export function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
   const jobId = id ? decodeURIComponent(id) : undefined;
-  const { data, isLoading, isError, error } = useJob(jobId);
+  const {
+    data,
+    isLoading,
+    isError,
+    isFetching,
+    error,
+    dataUpdatedAt,
+    refetch,
+  } = useJob(jobId);
   const { data: fleet } = useFleet();
-  const nowMs = useNow(15_000);
+  const nowMs = useNow(1_000);
 
   const [userSelectedRunId, setUserSelectedRunId] = useState<string | null>(null);
+  const isNotFound = isError && error instanceof ApiError && error.status === 404;
+  const failedSince = useFailedSince(isError && !isNotFound, dataUpdatedAt);
 
   const hostInfo = useMemo(() => {
     if (!data || !fleet) {
@@ -71,8 +87,6 @@ export function JobDetailPage() {
     );
   }, [runs, userSelectedRunId]);
 
-  const isNotFound = isError && error instanceof ApiError && error.status === 404;
-
   const hasBaseline =
     data?.last_duration_s !== null &&
     data?.last_duration_s !== undefined &&
@@ -87,18 +101,41 @@ export function JobDetailPage() {
 
   return (
     <section className="job-detail-page" aria-labelledby="job-heading">
-      <div>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "var(--space-3)",
+          flexWrap: "wrap",
+        }}
+      >
         <Link to="/" className="breadcrumb" style={{ marginBottom: 0 }}>
           <ArrowLeftIcon />
           <span>Back to fleet</span>
         </Link>
+
+        {!isNotFound && (
+          <FreshnessIndicator
+            dataUpdatedAt={dataUpdatedAt}
+            isError={isError}
+            isFetching={isFetching}
+            failedSince={failedSince}
+            nowMs={nowMs}
+          />
+        )}
       </div>
 
-      {isLoading && (
-        <div className="panel panel-body" style={{ color: "var(--text-muted)" }}>
-          Loading job <span className="mono">{jobId}</span>...
-        </div>
+      {isError && !isNotFound && (
+        <UnreachableBanner
+          error={error}
+          onRetry={() => void refetch()}
+          isFetching={isFetching}
+          hasStaleData={Boolean(data)}
+        />
       )}
+
+      {isLoading && !data && <JobDetailSkeleton />}
 
       {isNotFound && (
         <div className="panel panel-body not-found-panel" role="status">
@@ -116,20 +153,6 @@ export function JobDetailPage() {
               <span>Return to fleet</span>
             </Link>
           </div>
-        </div>
-      )}
-
-      {isError && !isNotFound && (
-        <div
-          role="alert"
-          className="panel panel-body"
-          style={{
-            borderColor: "var(--status-failing-border)",
-            background: "var(--status-failing-bg)",
-            color: "var(--status-failing)",
-          }}
-        >
-          Error loading job: {error instanceof Error ? error.message : String(error)}
         </div>
       )}
 

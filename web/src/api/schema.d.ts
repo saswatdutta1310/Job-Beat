@@ -339,6 +339,12 @@ export interface components {
              * @description Agent-generated run ID; dedupe key on the server. If omitted, the server derives a deterministic ID from host_id + job_name + started_at.
              */
             run_id?: string | null;
+            /**
+             * Host Events
+             * @description Host log lines around a failure (journal/dmesg/df). Agent contract: collect events in the forensic window [started_at - 30s, finished_at + 30s] and send only lines inside it.
+             * @default []
+             */
+            host_events: components["schemas"]["Evidence"][];
         };
         /**
          * RunStatus
