@@ -13,6 +13,7 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod heartbeat;
+mod spool;
 
 #[derive(Debug, PartialEq, Clone)]
 enum JobSource {
@@ -595,7 +596,12 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
             .unwrap_or(0)
     );
     let report = build_report_json(&host_id, &name, &cmd, &schedule, &outcome, &events, &run_id);
-    eprintln!("{report}"); // H6c replaces this with spool + delivery
+    // Spool to disk (fast, local); the daemon delivers. A spool write error
+    // is logged but never changes the wrapper's exit code or delays the job.
+    match spool::enqueue_report(&report, &run_id) {
+        Ok(path) => eprintln!("jobbeat-agent: report spooled: {}", path.display()),
+        Err(e) => eprintln!("jobbeat-agent: could not spool report for {name}: {e}"),
+    }
     Ok(outcome.exit_code)
 }
 

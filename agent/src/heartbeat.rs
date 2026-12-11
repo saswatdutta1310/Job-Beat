@@ -14,6 +14,7 @@ use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
+use crate::spool;
 use crate::{hostname, iso8601};
 
 pub const AGENT_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -183,17 +184,36 @@ pub async fn send_heartbeat(client: &reqwest::Client, cfg: &Config, hb: &Heartbe
     }
 }
 
-/// Heartbeat forever, every `heartbeat_interval_s`. Never returns.
+/// Never returns: heartbeats, then drains the report spool each tick.
 pub async fn heartbeat_loop(cfg: Config, host_id: String, host: String) -> ! {
     let interval = Duration::from_secs(cfg.heartbeat_interval_s.max(1));
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
         .build()
         .expect("reqwest client");
+    let mut next_drain = tokio::time::Instant::now();
+    let mut drain_failures: u32 = 0;
     loop {
         let hb = heartbeat_payload(&host_id, &host);
         if let Err(e) = send_heartbeat(&client, &cfg, &hb).await {
             eprintln!("jobbeat-agent: heartbeat failed: {e}");
+        }
+        if tokio::time::Instant::now() >= next_drain {
+            let result = spool::drain_spool(&client, &cfg).await;
+            if result.errors == 0 {
+                drain_failures = 0;
+                if result.sent > 0 {
+                    eprintln!("jobbeat-agent: delivered {} spooled report(s)", result.sent);
+                }
+            } else {
+                drain_failures += 1;
+                let backoff = spool::drain_backoff(drain_failures);
+                eprintln!(
+                    "jobbeat-agent: spool drain failed ({}), next attempt in {backoff:?}",
+                    result.errors
+                );
+                next_drain = tokio::time::Instant::now() + backoff;
+            }
         }
         tokio::time::sleep(interval).await;
     }
