@@ -12,6 +12,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+mod heartbeat;
+
 #[derive(Debug, PartialEq, Clone)]
 enum JobSource {
     Cron,
@@ -297,7 +299,7 @@ struct RunOutcome {
 }
 
 /// ISO 8601 UTC, e.g. "2026-12-10T02:03:41Z" (SystemTime is UTC by definition).
-fn iso8601(t: SystemTime) -> String {
+pub(crate) fn iso8601(t: SystemTime) -> String {
     let secs = t
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
@@ -529,7 +531,7 @@ fn build_report_json(
     json
 }
 
-fn hostname() -> String {
+pub(crate) fn hostname() -> String {
     Command::new("hostname")
         .output()
         .ok()
@@ -583,7 +585,7 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
         Vec::new()
     };
 
-    let host_id = std::env::var("JOBBEAT_HOST_ID").unwrap_or_else(|_| hostname());
+    let host_id = heartbeat::resolve_host_id();
     let run_id = format!(
         "run-{}-{}",
         name,
@@ -608,34 +610,42 @@ fn collect_host_events_for(outcome: &RunOutcome, exe: &str) -> Vec<HostEvent> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().map(String::as_str) == Some("run") {
-        match run_cli(&args[1..]) {
+    match args.first().map(String::as_str) {
+        Some("run") => match run_cli(&args[1..]) {
             Ok(code) => std::process::exit(code),
             Err(e) => {
                 eprintln!("jobbeat-agent run: {e}");
                 std::process::exit(2);
             }
+        },
+        Some("daemon") => {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime");
+            rt.block_on(heartbeat::run_daemon());
         }
-    }
-
-    for job in discover() {
-        match job.source {
-            JobSource::Cron => {
-                println!(
-                    "cron job '{}' ({}): {}",
-                    job.schedule,
-                    job.user.as_deref().unwrap_or("current user"),
-                    job.command
-                );
-                println!(
-                    "  suggested wrapper (edit crontabs yourself): {}",
-                    suggested_wrapper_line(&job)
-                );
+        _ => {
+            for job in discover() {
+                match job.source {
+                    JobSource::Cron => {
+                        println!(
+                            "cron job '{}' ({}): {}",
+                            job.schedule,
+                            job.user.as_deref().unwrap_or("current user"),
+                            job.command
+                        );
+                        println!(
+                            "  suggested wrapper (edit crontabs yourself): {}",
+                            suggested_wrapper_line(&job)
+                        );
+                    }
+                    JobSource::Systemd => println!(
+                        "systemd timer '{}' [{}]: {}",
+                        job.name, job.schedule, job.command
+                    ),
+                }
             }
-            JobSource::Systemd => println!(
-                "systemd timer '{}' [{}]: {}",
-                job.name, job.schedule, job.command
-            ),
         }
     }
 }
