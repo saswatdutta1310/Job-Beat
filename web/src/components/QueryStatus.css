@@ -1,0 +1,115 @@
+.freshness-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.freshness-pill[data-stale="true"] {
+  border-color: var(--status-late-border);
+  background: var(--status-late-bg);
+  color: var(--status-late);
+}
+
+.freshness-pill[data-error="true"][data-stale="false"] {
+  border-color: var(--status-failing-border);
+  background: var(--status-failing-bg);
+  color: var(--status-failing);
+}
+
+.freshness-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-ok);
+  flex-shrink: 0;
+}
+
+.freshness-dot[data-fetching="true"] {
+  background: var(--accent);
+}
+
+/* Unreachable Server Banner */
+.unreachable-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--status-failing-border);
+  background: var(--status-failing-bg);
+  box-shadow: inset 3px 0 0 var(--status-failing);
+  flex-wrap: wrap;
+}
+
+.unreachable-banner-left {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.unreachable-icon {
+  color: var(--status-failing);
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.unreachable-copy {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.unreachable-title {
+  font-size: 0.875rem;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.unreachable-detail {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.unreachable-error-code {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--status-failing);
+}
+
+.retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--status-failing-border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.retry-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.retry-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.retry-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}

@@ -217,3 +217,39 @@ export function TerminalIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function RefreshIcon(props: IconProps) {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true" {...props}>
+      <path
+        d="M13.25 4.5V8H9.75"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12.9 8A5.15 5.15 0 1 1 11.4 4.1L13.25 5.75"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function WifiOffIcon(props: IconProps) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true" {...props}>
+      <path
+        d="M2.2 2.2L13.8 13.8M5.2 10.6A4 4 0 0 1 10.5 10.3M3 7.8A7.2 7.2 0 0 1 6.7 5.9M9.6 5.8A7.2 7.2 0 0 1 13 7.8"
+        stroke="currentColor"
+        strokeWidth="1.45"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="8" cy="12.75" r="0.9" fill="currentColor" />
+    </svg>
+  );
+}

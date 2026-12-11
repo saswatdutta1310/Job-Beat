@@ -35,7 +35,10 @@ function formatApiError(error: unknown, status: number): string {
       return detail;
     }
   }
-  return `Request failed with status ${status}`;
+  if (status >= 502 && status <= 504) {
+    return `Upstream server unavailable (HTTP ${status})`;
+  }
+  return `HTTP ${status}`;
 }
 
 async function unwrap<T>(
