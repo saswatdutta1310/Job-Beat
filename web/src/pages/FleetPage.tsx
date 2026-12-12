@@ -18,11 +18,8 @@ import {
 } from "../components/QueryStatus";
 import { FleetSkeleton } from "../components/Skeletons";
 import { StatusBadge } from "../components/StatusBadge";
-import {
-  formatAbsoluteTime,
-  formatDuration,
-  formatRelativeTime,
-} from "../utils/format";
+import { formatAbsoluteTime, formatDuration, formatRelativeTime } from "../utils/format";
+import { useDocumentTitle } from "../utils/useDocumentTitle";
 import { useNow } from "../utils/useNow";
 import "./FleetPage.css";
 
@@ -215,10 +212,10 @@ export function FleetPage() {
         data-status={job.status}
         onClick={() => openJob(job.id)}
       >
-        <td>
+        <td className="job-td-status" data-label="Status">
           <StatusBadge status={job.status} />
         </td>
-        <td>
+        <td className="job-td-main" data-label="Job">
           <div className="job-cell-main">
             <Link
               to={jobHref}
@@ -232,16 +229,16 @@ export function FleetPage() {
             </span>
           </div>
         </td>
-        <td>
+        <td className="job-td-host" data-label="Host">
           <span className="job-host-cell">
             <span>{hostname}</span>
             {hostOffline && <span className="host-offline-pill">Offline</span>}
           </span>
         </td>
-        <td>
+        <td className="job-td-schedule" data-label="Schedule">
           <code className="schedule-code">{job.schedule}</code>
         </td>
-        <td>
+        <td className="job-td-lastrun" data-label="Last run">
           {job.last_run_at ? (
             <time
               className="time-relative tabular"
@@ -254,7 +251,7 @@ export function FleetPage() {
             <span style={{ color: "var(--text-dim)" }}>Never</span>
           )}
         </td>
-        <td className="col-right">
+        <td className="job-td-duration col-right" data-label="Duration">
           <span className="duration-value">
             {formatDuration(job.last_duration_s)}
           </span>
@@ -273,6 +270,21 @@ export function FleetPage() {
 
   const summary = data?.summary;
   const hostsOnline = summary ? summary.hosts_total - summary.hosts_offline : 0;
+
+  const pageTitle = useMemo(() => {
+    if (!summary) {
+      return "Fleet";
+    }
+    const alerts: string[] = [];
+    if (summary.jobs_failing > 0) {
+      alerts.push(`${summary.jobs_failing} failing`);
+    }
+    if (summary.jobs_late > 0) {
+      alerts.push(`${summary.jobs_late} late`);
+    }
+    return alerts.length > 0 ? `Fleet (${alerts.join(", ")})` : "Fleet";
+  }, [summary]);
+  useDocumentTitle(pageTitle);
 
   return (
     <section className="fleet-page" aria-labelledby="fleet-heading">
@@ -311,13 +323,14 @@ export function FleetPage() {
       {data && data.hosts.length > 0 && summary && (
         <>
           {/* Summary Tiles */}
-          <div className="summary-grid" aria-label="Fleet summary">
+          <section className="summary-grid" aria-label="Fleet summary">
             <button
               type="button"
               className="summary-tile"
               data-tone={summary.jobs_failing > 0 ? "failing" : "quiet"}
               data-active={statusFilter === "failing"}
               aria-pressed={statusFilter === "failing"}
+              aria-label={`Filter failing jobs: ${summary.jobs_failing} failing`}
               onClick={() => toggleStatusTile("failing")}
             >
               <div className="summary-tile-top">
@@ -336,6 +349,7 @@ export function FleetPage() {
               data-tone={summary.jobs_late > 0 ? "late" : "quiet"}
               data-active={statusFilter === "late"}
               aria-pressed={statusFilter === "late"}
+              aria-label={`Filter late jobs: ${summary.jobs_late} late`}
               onClick={() => toggleStatusTile("late")}
             >
               <div className="summary-tile-top">
@@ -379,6 +393,7 @@ export function FleetPage() {
               data-tone="quiet"
               data-active={statusFilter === "all"}
               aria-pressed={statusFilter === "all"}
+              aria-label={`Show all jobs: ${summary.jobs_total} total, ${summary.jobs_ok} OK`}
               onClick={() => setStatusFilter("all")}
             >
               <div className="summary-tile-top">
@@ -388,12 +403,12 @@ export function FleetPage() {
               <div className="summary-tile-value tabular">{summary.jobs_total}</div>
               <div className="summary-tile-meta">{summary.jobs_ok} OK</div>
             </button>
-          </div>
+          </section>
 
           {/* Hosts List */}
-          <div className="panel">
+          <section className="panel" aria-labelledby="hosts-heading">
             <div className="panel-header">
-              <h2 className="panel-title">
+              <h2 id="hosts-heading" className="panel-title">
                 Hosts (<span className="tabular">{sortedHosts.length}</span>)
               </h2>
               <span className="mono" style={{ fontSize: "0.75rem", color: "var(--text-dim)" }}>
@@ -429,7 +444,10 @@ export function FleetPage() {
                             Skew {formatDuration(Math.abs(host.clock_skew_s!))}
                           </span>
                         )}
-                        <StatusBadge status={host.online ? "online" : "offline"} />
+                        <StatusBadge
+                          status={host.online ? "online" : "offline"}
+                          srPrefix="Host status"
+                        />
                       </div>
                     </div>
                     <div className="host-card-meta">
@@ -451,10 +469,13 @@ export function FleetPage() {
                 );
               })}
             </div>
-          </div>
+          </section>
 
           {/* Jobs Table */}
-          <div className="panel">
+          <section className="panel" aria-labelledby="jobs-heading">
+            <h2 id="jobs-heading" className="sr-only">
+              Scheduled jobs
+            </h2>
             <div className="jobs-toolbar">
               <div className="search-box">
                 <span className="search-icon">
@@ -577,7 +598,7 @@ export function FleetPage() {
                 </table>
               </div>
             )}
-          </div>
+          </section>
         </>
       )}
     </section>

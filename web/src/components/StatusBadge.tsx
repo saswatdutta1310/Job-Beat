@@ -28,15 +28,18 @@ const STATUS_META: Record<
 export function StatusBadge({
   status,
   label,
+  srPrefix = "Status",
 }: {
   status: BadgeStatus;
   label?: string;
+  srPrefix?: string;
 }) {
   const meta = STATUS_META[status];
   const Icon = meta.Icon;
   return (
     <span className="status-badge" data-status={status}>
       <Icon />
+      <span className="sr-only">{srPrefix}: </span>
       <span>{label ?? meta.label}</span>
     </span>
   );

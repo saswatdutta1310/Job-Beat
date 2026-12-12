@@ -77,17 +77,14 @@ function doesLogLineMatchEvidence(logLine: string, evidence: Evidence[]): boolea
 }
 
 export function ForensicsPanel({ run, nowMs }: ForensicsPanelProps) {
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    setCopied(false);
-  }, [run.id]);
+  const [copiedRunId, setCopiedRunId] = useState<string | null>(null);
+  const copied = copiedRunId === run.id;
 
   useEffect(() => {
     if (!copied) {
       return;
     }
-    const timer = window.setTimeout(() => setCopied(false), 2000);
+    const timer = window.setTimeout(() => setCopiedRunId(null), 2000);
     return () => window.clearTimeout(timer);
   }, [copied]);
 
@@ -101,7 +98,7 @@ export function ForensicsPanel({ run, nowMs }: ForensicsPanelProps) {
     }
     const ok = await copyText(logTail.join("\n"));
     if (ok) {
-      setCopied(true);
+      setCopiedRunId(run.id);
     }
   }
 

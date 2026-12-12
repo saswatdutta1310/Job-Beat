@@ -23,8 +23,16 @@ import {
   formatDuration,
   formatRelativeTime,
 } from "../utils/format";
+import { useDocumentTitle } from "../utils/useDocumentTitle";
 import { useNow } from "../utils/useNow";
 import "./JobDetailPage.css";
+
+const STATUS_TITLE_LABELS: Record<string, string> = {
+  ok: "OK",
+  failing: "Failing",
+  late: "Late",
+  unknown: "Unknown",
+};
 
 const DIAGNOSIS_LABELS: Record<DiagnosisKind, string> = {
   oom: "OOM",
@@ -68,7 +76,7 @@ export function JobDetailPage() {
     return fleet.hosts.find((h) => h.id === data.host_id);
   }, [data, fleet]);
 
-  const runs = data?.runs ?? [];
+  const runs = useMemo(() => data?.runs ?? [], [data?.runs]);
 
   const selectedRun: Run | undefined = useMemo(() => {
     if (runs.length === 0) {
@@ -99,17 +107,16 @@ export function JobDetailPage() {
     : null;
   const isDrift = driftRatio !== null && driftRatio > 3;
 
+  const pageTitle = data
+    ? `${data.name} (${STATUS_TITLE_LABELS[data.status] ?? data.status})`
+    : isNotFound
+      ? "Job not found"
+      : "Job detail";
+  useDocumentTitle(pageTitle);
+
   return (
     <section className="job-detail-page" aria-labelledby="job-heading">
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "var(--space-3)",
-          flexWrap: "wrap",
-        }}
-      >
+      <div className="job-topbar-row">
         <Link to="/" className="breadcrumb" style={{ marginBottom: 0 }}>
           <ArrowLeftIcon />
           <span>Back to fleet</span>
@@ -236,9 +243,11 @@ export function JobDetailPage() {
             )}
 
           {/* Duration & Drift Panel */}
-          <div className="panel">
+          <section className="panel" aria-labelledby="duration-heading">
             <div className="panel-header">
-              <h2 className="panel-title">Duration &amp; baseline</h2>
+              <h2 id="duration-heading" className="panel-title">
+                Duration &amp; baseline
+              </h2>
               {isDrift && driftRatio !== null && (
                 <span className="status-badge" data-status="late">
                   <ClockAlertIcon />
@@ -291,7 +300,7 @@ export function JobDetailPage() {
                 onSelectRun={(runId) => setUserSelectedRunId(runId)}
               />
             </div>
-          </div>
+          </section>
 
           {/* Calm Selected Run Panel when healthy/non-diagnosed */}
           {selectedRun &&
@@ -301,9 +310,9 @@ export function JobDetailPage() {
             )}
 
           {/* Run History Table */}
-          <div className="panel">
+          <section className="panel" aria-labelledby="runs-heading">
             <div className="panel-header">
-              <h2 className="panel-title">
+              <h2 id="runs-heading" className="panel-title">
                 Run history (<span className="tabular">{runs.length}</span>)
               </h2>
               <span className="mono" style={{ fontSize: "0.75rem", color: "var(--text-dim)" }}>
@@ -345,11 +354,12 @@ export function JobDetailPage() {
                           aria-selected={isSelected}
                           onClick={() => setUserSelectedRunId(run.id)}
                         >
-                          <td>
+                          <td className="run-td-status" data-label="Status">
                             <button
                               type="button"
                               className="run-select-btn"
                               aria-pressed={isSelected}
+                              aria-label={`Inspect ${run.status} run from ${formatAbsoluteTime(run.started_at)} (${formatDuration(run.duration_s)})`}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setUserSelectedRunId(run.id);
@@ -358,7 +368,7 @@ export function JobDetailPage() {
                               <StatusBadge status={run.status} />
                             </button>
                           </td>
-                          <td>
+                          <td className="run-td-started" data-label="Started">
                             <time
                               className="time-relative tabular"
                               dateTime={run.started_at}
@@ -367,7 +377,7 @@ export function JobDetailPage() {
                               {formatRelativeTime(run.started_at, nowMs)}
                             </time>
                           </td>
-                          <td>
+                          <td className="run-td-duration" data-label="Duration">
                             <span className="duration-value">
                               {formatDuration(run.duration_s)}
                             </span>
@@ -377,7 +387,7 @@ export function JobDetailPage() {
                               </span>
                             )}
                           </td>
-                          <td>
+                          <td className="run-td-exit" data-label="Exit">
                             <code
                               className="exit-code"
                               data-nonzero={
@@ -389,9 +399,9 @@ export function JobDetailPage() {
                               {run.exit_code ?? "—"}
                             </code>
                           </td>
-                          <td>
+                          <td className="run-td-diagnosis" data-label="Diagnosis">
                             {run.diagnosis ? (
-                              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap" }}>
+                              <div className="run-diagnosis-cell">
                                 <span className="diagnosis-marker">
                                   <AlertOctagonIcon />
                                   <span>{DIAGNOSIS_LABELS[run.diagnosis.kind]}</span>
@@ -411,7 +421,7 @@ export function JobDetailPage() {
                 </table>
               </div>
             )}
-          </div>
+          </section>
         </>
       )}
     </section>

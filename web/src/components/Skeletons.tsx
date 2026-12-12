@@ -32,9 +32,9 @@ export function FleetSkeleton() {
       </div>
 
       <div className="panel">
-        <div className="panel-header">
-          <span className="skel" style={{ height: "30px", width: "260px" }} />
-          <span className="skel" style={{ height: "28px", width: "220px" }} />
+        <div className="panel-header" style={{ flexWrap: "wrap" }}>
+          <span className="skel" style={{ height: "30px", width: "min(260px, 100%)" }} />
+          <span className="skel" style={{ height: "28px", width: "min(220px, 100%)" }} />
         </div>
         <div>
           {Array.from({ length: 5 }).map((_, i) => (
