@@ -11,7 +11,7 @@ client = TestClient(app)
 
 
 def test_healthz():
-    assert client.get("/healthz").json() == {"status": "ok"}
+    assert client.get("/healthz").json()["status"] == "ok"
 
 
 def test_fleet_seeded():

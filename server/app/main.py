@@ -9,14 +9,31 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 
 from .alerts import AlertRouter, TelegramChannel, WebhookChannel
-from .models import Fleet, HeartbeatIn, JobDetail, JobStatus, Run, RunReportIn, RunStatus
+from .auth import (
+    COOKIE_NAME,
+    SESSION_TTL_S,
+    admin_password,
+    login_limiter,
+    make_session,
+    verify_session,
+)
+from .models import (
+    AdminLoginIn,
+    Fleet,
+    HeartbeatIn,
+    JobDetail,
+    JobStatus,
+    Run,
+    RunReportIn,
+    RunStatus,
+)
 from .store import Store, seed
 
 DEADMAN_TICK_S = 15  # dead-man sweep cadence
@@ -51,6 +68,11 @@ async def _lifespan(app: FastAPI):
         logger.warning(
             "JOBBEAT_TOKEN is not set: ingest endpoints accept unauthenticated "
             "writes. Set JOBBEAT_TOKEN (or configure mTLS) in production."
+        )
+    if admin_password() is None:
+        logger.warning(
+            "JOBBEAT_ADMIN_PASSWORD is not set: the dashboard and /api/v1 run "
+            "in UNAUTHENTICATED mode (open to the network)."
         )
     task = asyncio.create_task(_deadman_loop())
     alert_router.start()  # background delivery thread (retry/backoff inside)
@@ -131,17 +153,72 @@ async def cap_body_size(request: Request, call_next):
 
 @app.get("/healthz")
 def healthz() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "auth": "locked" if admin_password() else "open"}
+
+
+# ---- dashboard session auth ----------------------------------------------
+
+_session_bearer = HTTPBearer(auto_error=False)
+
+
+def _require_session(
+    creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_session_bearer)],
+    session: Annotated[str | None, Cookie(alias=COOKIE_NAME)] = None,
+) -> None:
+    """Gate /api/v1 reads when JOBBEAT_ADMIN_PASSWORD is set.
+
+    Read per-request (not at import) so tests can toggle the mode with
+    monkeypatch. Accepts the session cookie (browser) or the same signed
+    token as a Bearer header (scripts).
+    """
+    password = admin_password()
+    if password is None:
+        return  # open mode
+    token = creds.credentials if creds else session
+    if not token or not verify_session(token, password):
+        raise HTTPException(401, "login required")
+
+
+def _client_key(request: Request) -> str:
+    return login_limiter.client_key(
+        request.headers.get("x-forwarded-for"),
+        request.client.host if request.client else None,
+    )
+
+
+@app.post("/api/v1/login", status_code=204)
+def login(body: AdminLoginIn, request: Request, response: Response) -> None:
+    password = admin_password()
+    if password is None:
+        raise HTTPException(400, "admin password not configured; server is open")
+    key = _client_key(request)
+    if login_limiter.is_limited(key):
+        raise HTTPException(429, "too many login attempts; wait and retry")
+    if not hmac.compare_digest(body.password, password):
+        login_limiter.register_failure(key)
+        raise HTTPException(401, "wrong password")
+    login_limiter.clear(key)
+    response.set_cookie(
+        COOKIE_NAME, make_session(password),
+        max_age=SESSION_TTL_S, httponly=True, samesite="lax", path="/",
+    )
+
+
+@app.post("/api/v1/logout", status_code=204)
+def logout(response: Response) -> None:
+    response.delete_cookie(COOKIE_NAME, path="/")
 
 
 # ---- dashboard API (frontend reads these) -------------------------------
 
-@app.get("/api/v1/fleet", response_model=Fleet)
+@app.get("/api/v1/fleet", response_model=Fleet,
+         dependencies=[Depends(_require_session)])
 def get_fleet() -> Fleet:
     return store.fleet()
 
 
-@app.get("/api/v1/jobs/{job_id}", response_model=JobDetail)
+@app.get("/api/v1/jobs/{job_id}", response_model=JobDetail,
+         dependencies=[Depends(_require_session)])
 def get_job(job_id: str) -> JobDetail:
     detail = store.job_detail(job_id)
     if detail is None:
@@ -149,7 +226,8 @@ def get_job(job_id: str) -> JobDetail:
     return detail
 
 
-@app.get("/api/v1/jobs/{job_id}/runs", response_model=list[Run])
+@app.get("/api/v1/jobs/{job_id}/runs", response_model=list[Run],
+         dependencies=[Depends(_require_session)])
 def get_runs(job_id: str, limit: int = Query(50, ge=1, le=500)) -> list[Run]:
     runs = store.job_runs(job_id, limit)
     if runs is None:

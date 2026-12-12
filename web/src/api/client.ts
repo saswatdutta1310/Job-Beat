@@ -41,11 +41,38 @@ function formatApiError(error: unknown, status: number): string {
   return `HTTP ${status}`;
 }
 
+export function fetchHealthz(): Promise<Record<string, string>> {
+  return unwrap(apiClient.GET("/healthz"));
+}
+
+export async function login(password: string): Promise<void> {
+  const { response, error } = await apiClient.POST("/api/v1/login", {
+    body: { password },
+  });
+  if (!response.ok) {
+    let detail = `HTTP ${response.status}`;
+    if (error && typeof error === "object" && "detail" in error) {
+      detail = String((error as { detail: unknown }).detail);
+    }
+    throw new ApiError(detail, response.status);
+  }
+}
+
+export async function logout(): Promise<void> {
+  await apiClient.POST("/api/v1/logout");
+}
+
 async function unwrap<T>(
   promise: Promise<{ data?: T; error?: unknown; response: Response }>,
 ): Promise<T> {
   const { data, error, response } = await promise;
   if (!response.ok || data === undefined) {
+    // 401 from a data endpoint: the session is gone -> send the user to the
+    // login page. (login() above bypasses unwrap so a wrong password never
+    // triggers this redirect.)
+    if (response.status === 401 && window.location.hash !== "#/login") {
+      window.location.hash = "#/login";
+    }
     throw new ApiError(formatApiError(error, response.status), response.status);
   }
   return data;

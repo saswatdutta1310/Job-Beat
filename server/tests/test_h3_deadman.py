@@ -149,4 +149,4 @@ def test_default_grace_waits_out_small_delays(tmp_path, monkeypatch):
 
 def test_lifespan_starts_sweeper_without_breaking_app():
     with TestClient(app) as client:  # enters lifespan: deadman loop runs
-        assert client.get("/healthz").json() == {"status": "ok"}
+        assert client.get("/healthz").json()["status"] == "ok"
