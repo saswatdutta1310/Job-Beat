@@ -230,6 +230,34 @@ class Store:
         )
         return Fleet(summary=summary, hosts=hosts, jobs=jobs)
 
+    def metrics(self) -> dict:
+        """Raw aggregates for the /metrics endpoint (Prometheus text format).
+
+        Returns job counts by status, offline host count, run totals by status,
+        and the latest run start time per job name (ISO string or None).
+        """
+        with self._lock:
+            jobs = self._db.execute("SELECT name, status FROM jobs").fetchall()
+            hosts_offline = self._db.execute(
+                "SELECT COUNT(*) FROM hosts WHERE online = 0").fetchone()[0]
+            runs_total = self._db.execute(
+                "SELECT status, COUNT(*) FROM runs GROUP BY status").fetchall()
+            last_runs = self._db.execute(
+                """
+                SELECT j.name, r.started_at FROM jobs j
+                JOIN (
+                    SELECT job_id, MAX(started_at) AS started_at
+                    FROM runs GROUP BY job_id
+                ) r ON r.job_id = j.id
+                """
+            ).fetchall()
+        return {
+            "jobs": {row["name"]: row["status"] for row in jobs},
+            "hosts_offline": hosts_offline,
+            "runs_total": {row[0]: row[1] for row in runs_total},
+            "last_run": {row[0]: row[1] for row in last_runs},
+        }
+
     def job_detail(self, job_id: str) -> JobDetail | None:
         job = self._get_job(job_id)
         if not job:

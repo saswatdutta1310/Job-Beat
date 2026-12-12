@@ -4,16 +4,18 @@ import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 
 from .alerts import AlertRouter, TelegramChannel, WebhookChannel
-from .models import Fleet, HeartbeatIn, JobDetail, Run, RunReportIn
+from .models import Fleet, HeartbeatIn, JobDetail, JobStatus, Run, RunReportIn, RunStatus
 from .store import Store, seed
 
 DEADMAN_TICK_S = 15  # dead-man sweep cadence
@@ -75,6 +77,32 @@ else:
 # channel env config is optional (no env -> no channels, alerts only logged).
 alert_router = AlertRouter(store, _build_channels())
 store.alert_hook = alert_router.handle
+
+
+def _prom_escape(value: str) -> str:
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def _prom_ts(iso: str | None) -> float:
+    if iso is None:
+        return 0.0
+    return datetime.fromisoformat(iso).timestamp()
+
+
+@app.get("/metrics", response_class=PlainTextResponse)
+def get_metrics() -> Response:
+    m = store.metrics()
+    lines: list[str] = []
+    for status in (s.value for s in JobStatus):
+        count = sum(1 for s in m["jobs"].values() if s == status)
+        lines.append(f'jobbeat_jobs{{status="{status}"}} {count}')
+    lines.append(f'jobbeat_hosts_offline {m["hosts_offline"]}')
+    for status in (s.value for s in RunStatus):
+        lines.append(f'jobbeat_runs_total{{status="{status}"}} {m["runs_total"].get(status, 0)}')
+    for job, iso in sorted(m["last_run"].items()):
+        lines.append(f'jobbeat_last_run_timestamp{{job="{_prom_escape(job)}"}} {_prom_ts(iso)}')
+    lines.append("")
+    return Response("\n".join(lines), media_type="text/plain; version=0.0.4; charset=utf-8")
 
 
 @app.get("/healthz")
