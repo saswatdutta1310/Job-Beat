@@ -114,6 +114,12 @@ class Fleet(BaseModel):
 
 # ---- agent -> server (ingest) -------------------------------------------
 
+class AdminLoginIn(BaseModel):
+    """Dashboard login: the single admin password (JOBBEAT_ADMIN_PASSWORD)."""
+
+    password: str = Field(description="Admin password configured on the server")
+
+
 class HeartbeatIn(BaseModel):
     host_id: str
     hostname: str

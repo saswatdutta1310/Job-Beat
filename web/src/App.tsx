@@ -2,6 +2,7 @@ import { HashRouter, Link, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { FleetPage } from "./pages/FleetPage";
 import { JobDetailPage } from "./pages/JobDetailPage";
+import { LoginPage } from "./pages/LoginPage";
 import { useDocumentTitle } from "./utils/useDocumentTitle";
 
 function NotFoundPage() {
@@ -28,6 +29,7 @@ export function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<FleetPage />} />
           <Route path="/jobs/:id" element={<JobDetailPage />} />
+          <Route path="/login" element={<LoginPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

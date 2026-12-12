@@ -1,10 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
-import { ApiError, fetchFleet, fetchJob, fetchRuns } from "./client";
+import { ApiError, fetchFleet, fetchHealthz, fetchJob, fetchRuns } from "./client";
 
 export const POLL_INTERVAL_MS = 10_000;
 
+export function useAuthMode() {
+  return useQuery({
+    queryKey: ["healthz"],
+    queryFn: fetchHealthz,
+    // auth mode only changes on server restart; no need to poll
+    staleTime: Infinity,
+    retry: false,
+  });
+}
+
 function retryUnlessNotFound(failureCount: number, error: unknown): boolean {
-  if (error instanceof ApiError && error.status === 404) {
+  // 404 is final (no such job); 401 is final (login redirects, retrying is pointless)
+  if (
+    error instanceof ApiError &&
+    (error.status === 404 || error.status === 401)
+  ) {
     return false;
   }
   return failureCount < 1;
