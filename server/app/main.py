@@ -37,6 +37,7 @@ from .models import (
 from .store import Store, seed
 
 DEADMAN_TICK_S = 15  # dead-man sweep cadence
+RETENTION_TICK_S = 300  # retention prune cadence (batched deletes inside)
 
 logger = logging.getLogger("jobbeat")
 
@@ -62,6 +63,18 @@ async def _deadman_loop() -> None:
         await asyncio.sleep(DEADMAN_TICK_S)
 
 
+async def _retention_loop() -> None:
+    """Prune old/over-capped runs every RETENTION_TICK_S (batched deletes)."""
+    while True:
+        try:
+            deleted = store.prune_runs()
+            if deleted:
+                logger.info("retention pruned %d runs", deleted)
+        except Exception:  # a bad prune must not kill retention
+            logger.exception("retention prune failed")
+        await asyncio.sleep(RETENTION_TICK_S)
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     if os.getenv("JOBBEAT_TOKEN") is None:
@@ -75,11 +88,17 @@ async def _lifespan(app: FastAPI):
             "in UNAUTHENTICATED mode (open to the network)."
         )
     task = asyncio.create_task(_deadman_loop())
+    retention_task = asyncio.create_task(_retention_loop())
     alert_router.start()  # background delivery thread (retry/backoff inside)
     yield
     task.cancel()
+    retention_task.cancel()
     try:
         await task
+    except asyncio.CancelledError:
+        pass
+    try:
+        await retention_task
     except asyncio.CancelledError:
         pass
     alert_router.stop()

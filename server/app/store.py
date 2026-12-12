@@ -106,6 +106,30 @@ OFFLINE_AFTER_S = 60.0
 # max(60s, 10% of the schedule interval). JOBBEAT_GRACE_S pins it flat.
 MIN_GRACE_S = 60.0
 
+# Retention (env-tunable, read per prune call so tests can monkeypatch):
+# runs older than JOBBEAT_RETENTION_DAYS are deleted, and each job keeps at
+# most JOBBEAT_MAX_RUNS_PER_JOB newest runs. The database must not grow
+# without limit.
+DEFAULT_RETENTION_DAYS = 30.0
+DEFAULT_MAX_RUNS_PER_JOB = 500
+# log_tail lines kept per run; excess lines are dropped, never the run.
+MAX_LOG_TAIL_LINES = 200
+_LOG_TAIL_MARKER = "[jobbeat: {dropped} log lines truncated by server]"
+
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        return float(os.environ[name])
+    except (KeyError, ValueError):
+        return default
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ[name])
+    except (KeyError, ValueError):
+        return default
+
 
 def _now() -> datetime:
     return datetime.now(UTC)
@@ -258,6 +282,56 @@ class Store:
             "last_run": {row[0]: row[1] for row in last_runs},
         }
 
+    def prune_runs(self, batch: int = 500, max_jobs_per_pass: int = 25) -> int:
+        """Enforce retention: delete runs older than JOBBEAT_RETENTION_DAYS
+        and keep at most JOBBEAT_MAX_RUNS_PER_JOB newest runs per job.
+
+        Deletes in small batches (each batch is its own short transaction,
+        lock held only for the batch) so reader/route threads are never
+        blocked for long. Uses the injectable clock (now_fn) — no sleeping.
+        Returns the number of runs deleted.
+        """
+        days = _env_float("JOBBEAT_RETENTION_DAYS", DEFAULT_RETENTION_DAYS)
+        cap = max(1, _env_int("JOBBEAT_MAX_RUNS_PER_JOB", DEFAULT_MAX_RUNS_PER_JOB))
+        cutoff = (self._now() - timedelta(days=days)).isoformat()
+        deleted = 0
+
+        # 1. Age-based pruning, batched.
+        while True:
+            with self._lock, self._db:
+                cur = self._db.execute(
+                    "DELETE FROM runs WHERE id IN ("
+                    "  SELECT id FROM runs"
+                    "  WHERE datetime(started_at) < datetime(?) LIMIT ?)",
+                    (cutoff, batch),
+                )
+                n = cur.rowcount
+            deleted += n
+            if n < batch:
+                break
+
+        # 2. Per-job cap: find over-cap jobs a few at a time, trim each to
+        # its newest `cap` runs. datetime() ordering tolerates mixed offsets.
+        while True:
+            with self._lock:
+                over = self._db.execute(
+                    "SELECT job_id FROM runs GROUP BY job_id"
+                    " HAVING COUNT(*) > ? LIMIT ?",
+                    (cap, max_jobs_per_pass),
+                ).fetchall()
+            if not over:
+                break
+            for row in over:
+                with self._lock, self._db:
+                    cur = self._db.execute(
+                        "DELETE FROM runs WHERE job_id = ? AND id NOT IN ("
+                        "  SELECT id FROM runs WHERE job_id = ?"
+                        "  ORDER BY datetime(started_at) DESC, id DESC LIMIT ?)",
+                        (row[0], row[0], cap),
+                    )
+                    deleted += cur.rowcount
+        return deleted
+
     def job_detail(self, job_id: str) -> JobDetail | None:
         job = self._get_job(job_id)
         if not job:
@@ -333,6 +407,14 @@ class Store:
         if (existing := self._get_run(run_id)) is not None:
             return existing, False
 
+        # Cap log_tail (never the run itself): keep the first lines and mark
+        # the drop so forensics knows the tail was shortened server-side.
+        log_tail = list(r.log_tail)
+        if len(log_tail) > MAX_LOG_TAIL_LINES:
+            dropped = len(log_tail) - MAX_LOG_TAIL_LINES
+            log_tail = log_tail[:MAX_LOG_TAIL_LINES]
+            log_tail.append(_LOG_TAIL_MARKER.format(dropped=dropped))
+
         # Normalize agent timestamps with the host's measured clock offset.
         offset = timedelta(seconds=self._host_skew_s(r.host_id))
         started_at = r.started_at + offset
@@ -344,9 +426,9 @@ class Store:
             status=RunStatus.success if ok else RunStatus.failed,
             started_at=started_at, finished_at=finished_at, duration_s=duration,
             exit_code=r.exit_code,
-            diagnosis=diagnose(r.exit_code, r.log_tail, r.host_events,
+            diagnosis=diagnose(r.exit_code, log_tail, r.host_events,
                                r.job_name, started_at),
-            log_tail=r.log_tail,
+            log_tail=log_tail,
         )
         self._save_run(run)
         prev = self._get_job(job_id)
