@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -46,6 +47,11 @@ async def _deadman_loop() -> None:
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
+    if os.getenv("JOBBEAT_TOKEN") is None:
+        logger.warning(
+            "JOBBEAT_TOKEN is not set: ingest endpoints accept unauthenticated "
+            "writes. Set JOBBEAT_TOKEN (or configure mTLS) in production."
+        )
     task = asyncio.create_task(_deadman_loop())
     alert_router.start()  # background delivery thread (retry/backoff inside)
     yield
@@ -147,7 +153,8 @@ def _require_token(
     Read per-request (not at import) so tests can toggle it with monkeypatch.
     """
     token = os.getenv("JOBBEAT_TOKEN")
-    if token is not None and (creds is None or creds.credentials != token):
+    if token is not None and (creds is None
+                              or not hmac.compare_digest(creds.credentials, token)):
         raise HTTPException(401, "missing or invalid bearer token")
 
 
