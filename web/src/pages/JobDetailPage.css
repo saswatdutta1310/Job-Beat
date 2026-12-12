@@ -3,6 +3,18 @@
   gap: var(--space-5);
 }
 
+.job-detail-page > * {
+  min-width: 0;
+}
+
+.job-topbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
 .job-header-panel {
   display: grid;
   gap: var(--space-4);
@@ -200,6 +212,12 @@
   border-radius: var(--radius-sm);
 }
 
+.sparkline-point:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
 .sparkline-legend {
   display: flex;
   align-items: center;
@@ -233,10 +251,16 @@
   white-space: nowrap;
 }
 
+.run-diagnosis-cell {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .diagnosis-summary-snippet {
   font-size: 0.8125rem;
   color: var(--text-muted);
-  margin-left: var(--space-2);
 }
 
 /* Run History Table */
@@ -275,6 +299,10 @@
 }
 
 .run-row:hover {
+  background: var(--surface-hover);
+}
+
+.run-row:has(.run-select-btn:focus-visible) {
   background: var(--surface-hover);
 }
 
@@ -335,4 +363,82 @@
 
 .btn-primary:hover {
   background: color-mix(in oklab, var(--accent-bg) 140%, transparent);
+}
+
+@media (max-width: 640px) {
+  .runs-table,
+  .runs-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .runs-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .run-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.45rem var(--space-3);
+    padding: 0.8rem var(--space-3);
+    border-bottom: 1px solid var(--border);
+    align-items: center;
+  }
+
+  .run-row:last-child {
+    border-bottom: 0;
+  }
+
+  .runs-table td {
+    display: block;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+
+  .run-td-status {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .run-td-started {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 0.8125rem;
+  }
+
+  .run-td-duration {
+    grid-column: 3;
+    grid-row: 1;
+    text-align: right;
+  }
+
+  .run-td-exit {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: 0.8125rem;
+  }
+
+  .run-td-exit::before {
+    content: attr(data-label) " ";
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-dim);
+    margin-right: 0.3rem;
+  }
+
+  .run-td-diagnosis {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
 }

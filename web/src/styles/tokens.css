@@ -11,8 +11,8 @@
 
   /* Text */
   --text: oklch(0.945 0.008 250);
-  --text-muted: oklch(0.72 0.014 250);
-  --text-dim: oklch(0.56 0.014 250);
+  --text-muted: oklch(0.73 0.014 250);
+  --text-dim: oklch(0.65 0.014 250);
 
   /* Hairline borders */
   --border: oklch(0.27 0.015 255);
@@ -53,34 +53,34 @@
 
   /* Text */
   --text: oklch(0.18 0.014 255);
-  --text-muted: oklch(0.43 0.016 255);
-  --text-dim: oklch(0.56 0.014 255);
+  --text-muted: oklch(0.41 0.016 255);
+  --text-dim: oklch(0.49 0.014 255);
 
   /* Hairline borders */
   --border: oklch(0.88 0.008 250);
   --border-strong: oklch(0.76 0.012 250);
 
   /* Single UI accent */
-  --accent: oklch(0.49 0.15 225);
-  --accent-bg: oklch(0.49 0.15 225 / 0.1);
-  --accent-border: oklch(0.49 0.15 225 / 0.32);
+  --accent: oklch(0.46 0.15 225);
+  --accent-bg: oklch(0.46 0.15 225 / 0.1);
+  --accent-border: oklch(0.46 0.15 225 / 0.34);
 
-  /* Semantic status colors (WCAG-safe on light paper) */
-  --status-ok: oklch(0.47 0.15 152);
-  --status-ok-bg: oklch(0.47 0.15 152 / 0.1);
-  --status-ok-border: oklch(0.47 0.15 152 / 0.32);
+  /* Semantic status colors (WCAG AA across all light surfaces) */
+  --status-ok: oklch(0.45 0.15 152);
+  --status-ok-bg: oklch(0.45 0.15 152 / 0.1);
+  --status-ok-border: oklch(0.45 0.15 152 / 0.32);
 
-  --status-failing: oklch(0.52 0.21 24);
-  --status-failing-bg: oklch(0.52 0.21 24 / 0.1);
-  --status-failing-border: oklch(0.52 0.21 24 / 0.34);
+  --status-failing: oklch(0.49 0.21 24);
+  --status-failing-bg: oklch(0.49 0.21 24 / 0.1);
+  --status-failing-border: oklch(0.49 0.21 24 / 0.34);
 
-  --status-late: oklch(0.55 0.155 68);
-  --status-late-bg: oklch(0.55 0.155 68 / 0.12);
-  --status-late-border: oklch(0.55 0.155 68 / 0.35);
+  --status-late: oklch(0.48 0.155 65);
+  --status-late-bg: oklch(0.48 0.155 65 / 0.12);
+  --status-late-border: oklch(0.48 0.155 65 / 0.36);
 
-  --status-unknown: oklch(0.48 0.016 255);
-  --status-unknown-bg: oklch(0.48 0.016 255 / 0.1);
-  --status-unknown-border: oklch(0.48 0.016 255 / 0.28);
+  --status-unknown: oklch(0.45 0.016 255);
+  --status-unknown-bg: oklch(0.45 0.016 255 / 0.1);
+  --status-unknown-border: oklch(0.45 0.016 255 / 0.28);
 }
 
 :root {

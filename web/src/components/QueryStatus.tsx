@@ -9,14 +9,17 @@ export function useFailedSince(isError: boolean, dataUpdatedAt: number): number 
   const [failedSince, setFailedSince] = useState<number | null>(null);
 
   useEffect(() => {
-    if (isError) {
-      setFailedSince((prev) => prev ?? Date.now());
-    } else {
-      setFailedSince(null);
-    }
+    const timer = window.setTimeout(() => {
+      if (isError) {
+        setFailedSince((prev) => prev ?? Date.now());
+      } else {
+        setFailedSince(null);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [isError, dataUpdatedAt]);
 
-  return failedSince;
+  return isError ? failedSince : null;
 }
 
 function formatAgeSeconds(ageMs: number): string {

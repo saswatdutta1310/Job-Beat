@@ -145,11 +145,27 @@ export function DurationSparkline({
         {points.map(({ run, x, y }) => {
           const isSelected = run.id === selectedRunId;
           const color = pointColor(run);
+          const pointLabel = `Inspect ${run.status} run, ${formatDuration(run.duration_s)}, ${formatAbsoluteTime(run.started_at)}`;
           return (
             <g
               key={run.id}
+              className={onSelectRun ? "sparkline-point" : undefined}
+              tabIndex={onSelectRun ? 0 : undefined}
+              role={onSelectRun ? "button" : undefined}
+              aria-label={onSelectRun ? pointLabel : undefined}
+              aria-pressed={onSelectRun ? isSelected : undefined}
               style={{ cursor: onSelectRun ? "pointer" : "default" }}
               onClick={() => onSelectRun?.(run.id)}
+              onKeyDown={
+                onSelectRun
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onSelectRun(run.id);
+                      }
+                    }
+                  : undefined
+              }
             >
               {isSelected && (
                 <circle

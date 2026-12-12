@@ -25,15 +25,28 @@
   gap: var(--space-3);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 900px) and (min-width: 561px) {
   .skel-grid-5 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .skel-grid-5 > * {
+    grid-column: span 2;
+  }
+
+  .skel-grid-5 > :nth-child(4),
+  .skel-grid-5 > :nth-child(5) {
+    grid-column: span 3;
   }
 }
 
 @media (max-width: 560px) {
   .skel-grid-5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .skel-grid-5 > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 
@@ -48,7 +61,7 @@
 
 .skel-hosts {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
 }

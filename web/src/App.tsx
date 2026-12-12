@@ -2,8 +2,10 @@ import { HashRouter, Link, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { FleetPage } from "./pages/FleetPage";
 import { JobDetailPage } from "./pages/JobDetailPage";
+import { useDocumentTitle } from "./utils/useDocumentTitle";
 
 function NotFoundPage() {
+  useDocumentTitle("Page not found");
   return (
     <div className="panel panel-body" style={{ display: "grid", gap: "0.75rem", maxWidth: "460px" }}>
       <h1 style={{ fontSize: "1.125rem", fontWeight: 650 }}>Page not found</h1>

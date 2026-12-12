@@ -1,0 +1,12 @@
+.git
+.venv
+**/__pycache__
+*.pyc
+**/.pytest_cache
+**/.ruff_cache
+agent/target
+certs
+data
+*.db
+web/node_modules
+web/dist
