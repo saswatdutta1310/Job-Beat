@@ -15,6 +15,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cargo test --manifest-path agent/Cargo.toml
+  agent-musl:
+    # Static musl build: one drop-in binary for any Linux host.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: rustup target add x86_64-unknown-linux-musl
+      - run: cargo build --release --target x86_64-unknown-linux-musl --manifest-path agent/Cargo.toml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jobbeat-agent-x86_64-linux-musl
+          path: agent/target/x86_64-unknown-linux-musl/release/jobbeat-agent
+          if-no-files-found: error
   web:
     runs-on: ubuntu-latest
     steps:

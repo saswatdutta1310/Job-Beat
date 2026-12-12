@@ -10,5 +10,11 @@ services:
       JOBBEAT_SEED: "0"   # set to 1 to serve fake fleet data (frontend dev)
     volumes:
       - jobbeat-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
 volumes:
   jobbeat-data:
