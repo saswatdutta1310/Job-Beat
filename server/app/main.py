@@ -9,9 +9,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 
@@ -109,6 +109,24 @@ def get_metrics() -> Response:
         lines.append(f'jobbeat_last_run_timestamp{{job="{_prom_escape(job)}"}} {_prom_ts(iso)}')
     lines.append("")
     return Response("\n".join(lines), media_type="text/plain; version=0.0.4; charset=utf-8")
+
+
+# Ingest request bodies are capped: the agent sends at most ~200 log lines
+# and ~100 evidence lines, so 1 MiB is far above any legitimate report while
+# still bounding what a single POST can write to SQLite.
+MAX_BODY_BYTES = 1_000_000
+
+
+@app.middleware("http")
+async def cap_body_size(request: Request, call_next):
+    length = request.headers.get("content-length")
+    if length is not None:
+        try:
+            if int(length) > MAX_BODY_BYTES:
+                return JSONResponse({"detail": "request body too large"}, status_code=413)
+        except ValueError:
+            return JSONResponse({"detail": "invalid content-length"}, status_code=400)
+    return await call_next(request)
 
 
 @app.get("/healthz")
