@@ -22,22 +22,6 @@ Jobbeat captures the exit code, the last 200 lines of stdout/stderr, and a `±30
 
 *(See the [Feature status](#feature-status) table below for what is implemented in v1 versus planned.)*
 
-## Screenshots
-
-Captured from the built-in seed dataset (`JOBBEAT_SEED=1`).
-
-### Fleet overview
-
-![Jobbeat fleet overview](docs/img/fleet.png)
-
-### Failing job detail
-
-![Jobbeat failing job detail](docs/img/failing-job.png)
-
-### Failure forensics panel
-
-![Jobbeat failure forensics panel](docs/img/forensics.png)
-
 ## Architecture
 
 ```mermaid
@@ -62,7 +46,7 @@ flowchart LR
 
 ## Quickstart (seed data)
 
-These exact commands build the web UI and run the control plane with `JOBBEAT_SEED=1` so you can reproduce the screenshots locally without setting up a host agent:
+These exact commands build the web UI and run the control plane with `JOBBEAT_SEED=1` so you can explore the dashboard locally without setting up a host agent:
 
 ```bash
 git clone https://github.com/saswatdutta1310/Job-Beat.git
