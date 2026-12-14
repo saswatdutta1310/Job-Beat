@@ -12,17 +12,18 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+mod doctor;
 mod heartbeat;
 mod spool;
 
 #[derive(Debug, PartialEq, Clone)]
-enum JobSource {
+pub(crate) enum JobSource {
     Cron,
     Systemd,
 }
 
 #[derive(Debug, PartialEq)]
-struct DiscoveredJob {
+pub(crate) struct DiscoveredJob {
     name: String,
     command: String,
     schedule: String,
@@ -260,7 +261,7 @@ fn discover_systemd_timers() -> Vec<DiscoveredJob> {
     jobs
 }
 
-fn discover() -> Vec<DiscoveredJob> {
+pub(crate) fn discover() -> Vec<DiscoveredJob> {
     let mut jobs = Vec::new();
     jobs.extend(discover_user_crontab());
     jobs.extend(discover_system_crontabs());
@@ -630,6 +631,13 @@ fn main() {
                 .build()
                 .expect("tokio runtime");
             rt.block_on(heartbeat::run_daemon());
+        }
+        Some("doctor") => {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime");
+            std::process::exit(rt.block_on(doctor::run()));
         }
         _ => {
             for job in discover() {
