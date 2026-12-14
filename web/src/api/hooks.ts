@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ApiError, fetchFleet, fetchHealthz, fetchJob, fetchRuns } from "./client";
+import { ApiError, fetchFleet, fetchHealthz, fetchJob, fetchRuns, fetchSetup } from "./client";
 
 export const POLL_INTERVAL_MS = 10_000;
 
@@ -48,6 +48,14 @@ export function useRuns(id: string | undefined, limit = 50) {
     queryFn: () => fetchRuns(id!, limit),
     enabled: Boolean(id),
     refetchInterval: POLL_INTERVAL_MS,
+    retry: retryUnlessNotFound,
+  });
+}
+
+export function useSetup() {
+  return useQuery({
+    queryKey: ["setup"],
+    queryFn: fetchSetup,
     retry: retryUnlessNotFound,
   });
 }

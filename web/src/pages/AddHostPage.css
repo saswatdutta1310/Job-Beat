@@ -1,0 +1,153 @@
+.add-host-page {
+  max-width: 780px;
+  display: grid;
+  gap: var(--space-5);
+}
+
+.add-host-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.add-host-title {
+  font-size: 1.375rem;
+  font-weight: 650;
+}
+
+.add-host-subtitle {
+  margin-top: 0.3rem;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.add-host-config {
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.add-host-field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.add-host-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.add-host-input {
+  width: 100%;
+  max-width: 440px;
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+.add-host-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.add-host-hint {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.add-host-notice {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--status-late-border);
+  background: var(--status-late-bg);
+  color: var(--text);
+  font-size: 0.8125rem;
+}
+
+.add-host-steps {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.add-host-step {
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.step-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.step-title {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.step-desc {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.cmd-card {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+  overflow: hidden;
+}
+
+.cmd-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+
+.cmd-card-label {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.cmd-card-code {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--text);
+  overflow-x: auto;
+}
+
+.add-host-footnote {
+  font-size: 0.8125rem;
+  color: var(--text-dim);
+}

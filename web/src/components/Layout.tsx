@@ -40,6 +40,9 @@ export function Layout() {
               <NavLink to="/" end className="nav-link">
                 Fleet
               </NavLink>
+              <NavLink to="/add-host" className="nav-link">
+                Add a host
+              </NavLink>
             </nav>
           </div>
 

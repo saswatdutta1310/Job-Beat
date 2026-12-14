@@ -3,6 +3,7 @@ import { Layout } from "./components/Layout";
 import { FleetPage } from "./pages/FleetPage";
 import { JobDetailPage } from "./pages/JobDetailPage";
 import { LoginPage } from "./pages/LoginPage";
+import { AddHostPage } from "./pages/AddHostPage";
 import { useDocumentTitle } from "./utils/useDocumentTitle";
 
 function NotFoundPage() {
@@ -28,6 +29,7 @@ export function App() {
       <Routes>
         <Route element={<Layout />}>
           <Route path="/" element={<FleetPage />} />
+          <Route path="/add-host" element={<AddHostPage />} />
           <Route path="/jobs/:id" element={<JobDetailPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="*" element={<NotFoundPage />} />

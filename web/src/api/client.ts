@@ -13,6 +13,7 @@ export type RunStatus = components["schemas"]["RunStatus"];
 export type Diagnosis = components["schemas"]["Diagnosis"];
 export type DiagnosisKind = components["schemas"]["DiagnosisKind"];
 export type Evidence = components["schemas"]["Evidence"];
+export type SetupInfo = components["schemas"]["SetupInfo"];
 
 export const apiClient = createClient<paths>({
   baseUrl: "",
@@ -96,4 +97,8 @@ export function fetchRuns(jobId: string, limit = 50): Promise<Run[]> {
       params: { path: { job_id: jobId }, query: { limit } },
     }),
   );
+}
+
+export function fetchSetup(): Promise<SetupInfo> {
+  return unwrap(apiClient.GET("/api/v1/setup"));
 }
