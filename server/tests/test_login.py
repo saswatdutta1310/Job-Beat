@@ -39,7 +39,8 @@ def test_locked_mode_blocks_reads_without_session(monkeypatch):
     health = client.get("/healthz").json()
     assert health["status"] == "ok" and health["auth"] == "locked"
     assert client.get("/metrics").status_code == 200
-    assert client.get("/").status_code == 200
+    from app.main import _dist
+    assert client.get("/").status_code == (200 if _dist.is_dir() else 404)
     hb = {"host_id": "login-host", "hostname": "l", "agent_version": "0",
           "sent_at": "2026-12-12T00:00:00+00:00"}
     assert client.post("/ingest/v1/heartbeat", json=hb).status_code == 204
