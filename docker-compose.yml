@@ -8,6 +8,8 @@ services:
     environment:
       JOBBEAT_DB: /data/jobbeat.db
       JOBBEAT_SEED: "0"   # set to 1 to serve fake fleet data (frontend dev)
+      # JOBBEAT_TOKEN: ""          # set to require Bearer token from agents
+      # JOBBEAT_ADMIN_PASSWORD: "" # set to require login on the dashboard
     volumes:
       - jobbeat-data:/data
     healthcheck:
