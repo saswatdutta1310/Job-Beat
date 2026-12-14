@@ -639,8 +639,22 @@ fn main() {
                 .expect("tokio runtime");
             std::process::exit(rt.block_on(doctor::run()));
         }
+        Some("-h" | "--help" | "help") => {
+            println!("jobbeat-agent — Jobbeat host agent");
+            println!();
+            println!("Usage:");
+            println!("  jobbeat-agent                 Discover cron jobs & systemd timers");
+            println!("  jobbeat-agent doctor          Run connectivity, clock skew, auth & discovery checks");
+            println!("  jobbeat-agent daemon          Run heartbeat & spooled-report delivery loop");
+            println!("  jobbeat-agent run --name <job> [--schedule <cron>] -- <command...>");
+        }
         _ => {
-            for job in discover() {
+            let jobs = discover();
+            if jobs.is_empty() {
+                println!("No cron jobs or systemd timers found for this user.");
+                println!("Wrap a command with: jobbeat-agent run --name <job> -- <command...>");
+            }
+            for job in jobs {
                 match job.source {
                     JobSource::Cron => {
                         println!(
