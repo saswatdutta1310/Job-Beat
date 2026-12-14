@@ -87,6 +87,57 @@
         }
       }
     },
+    "/api/v1/setup": {
+      "get": {
+        "summary": "Get Setup",
+        "operationId": "get_setup_api_v1_setup_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "jobbeat_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Jobbeat Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/fleet": {
       "get": {
         "summary": "Get Fleet",
@@ -960,6 +1011,45 @@
           "missed"
         ],
         "title": "RunStatus"
+      },
+      "SetupInfo": {
+        "properties": {
+          "token_configured": {
+            "type": "boolean",
+            "title": "Token Configured",
+            "description": "True when the server gates ingest with JOBBEAT_TOKEN"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token",
+            "description": "The ingest token, revealed only to a logged-in admin (always None when the dashboard is in open mode)"
+          },
+          "retention_days": {
+            "type": "number",
+            "title": "Retention Days",
+            "description": "JOBBEAT_RETENTION_DAYS, for the docs blurb",
+            "default": 30.0
+          },
+          "max_runs_per_job": {
+            "type": "integer",
+            "title": "Max Runs Per Job",
+            "description": "JOBBEAT_MAX_RUNS_PER_JOB, for the docs blurb",
+            "default": 500
+          }
+        },
+        "type": "object",
+        "required": [
+          "token_configured"
+        ],
+        "title": "SetupInfo",
+        "description": "What the 'Add a host' page needs to print real agent commands."
       },
       "ValidationError": {
         "properties": {

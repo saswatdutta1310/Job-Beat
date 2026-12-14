@@ -5,7 +5,7 @@ import hmac
 import logging
 import os
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from .alerts import AlertRouter, TelegramChannel, WebhookChannel
 from .auth import (
@@ -34,7 +35,14 @@ from .models import (
     RunReportIn,
     RunStatus,
 )
-from .store import Store, seed
+from .store import (
+    DEFAULT_MAX_RUNS_PER_JOB,
+    DEFAULT_RETENTION_DAYS,
+    Store,
+    _env_float,
+    _env_int,
+    seed,
+)
 
 DEADMAN_TICK_S = 15  # dead-man sweep cadence
 RETENTION_TICK_S = 300  # retention prune cadence (batched deletes inside)
@@ -172,7 +180,11 @@ async def cap_body_size(request: Request, call_next):
 
 @app.get("/healthz")
 def healthz() -> dict[str, str]:
-    return {"status": "ok", "auth": "locked" if admin_password() else "open"}
+    return {
+        "status": "ok",
+        "auth": "locked" if admin_password() else "open",
+        "now": datetime.now(UTC).isoformat(),
+    }
 
 
 # ---- dashboard session auth ----------------------------------------------
@@ -226,6 +238,35 @@ def login(body: AdminLoginIn, request: Request, response: Response) -> None:
 @app.post("/api/v1/logout", status_code=204)
 def logout(response: Response) -> None:
     response.delete_cookie(COOKIE_NAME, path="/")
+
+
+class SetupInfo(BaseModel):
+    """What the 'Add a host' page needs to print real agent commands."""
+
+    token_configured: bool = Field(
+        description="True when the server gates ingest with JOBBEAT_TOKEN")
+    token: str | None = Field(
+        default=None,
+        description="The ingest token, revealed only to a logged-in admin "
+                    "(always None when the dashboard is in open mode)")
+    retention_days: float = Field(
+        default=30.0, description="JOBBEAT_RETENTION_DAYS, for the docs blurb")
+    max_runs_per_job: int = Field(
+        default=500, description="JOBBEAT_MAX_RUNS_PER_JOB, for the docs blurb")
+
+
+@app.get("/api/v1/setup", response_model=SetupInfo,
+         dependencies=[Depends(_require_session)])
+def get_setup() -> SetupInfo:
+    token = os.getenv("JOBBEAT_TOKEN")
+    return SetupInfo(
+        token_configured=token is not None,
+        # Only reveal the token when the dashboard is locked: in open mode
+        # there is no login gating this endpoint, so the token stays hidden.
+        token=token if (token is not None and admin_password() is not None) else None,
+        retention_days=_env_float("JOBBEAT_RETENTION_DAYS", DEFAULT_RETENTION_DAYS),
+        max_runs_per_job=_env_int("JOBBEAT_MAX_RUNS_PER_JOB", DEFAULT_MAX_RUNS_PER_JOB),
+    )
 
 
 # ---- dashboard API (frontend reads these) -------------------------------

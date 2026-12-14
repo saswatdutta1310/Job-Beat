@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Setup */
+        get: operations["get_setup_api_v1_setup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/fleet": {
         parameters: {
             query?: never;
@@ -413,6 +430,34 @@ export interface components {
          * @enum {string}
          */
         RunStatus: "success" | "failed" | "running" | "missed";
+        /**
+         * SetupInfo
+         * @description What the 'Add a host' page needs to print real agent commands.
+         */
+        SetupInfo: {
+            /**
+             * Token Configured
+             * @description True when the server gates ingest with JOBBEAT_TOKEN
+             */
+            token_configured: boolean;
+            /**
+             * Token
+             * @description The ingest token, revealed only to a logged-in admin (always None when the dashboard is in open mode)
+             */
+            token?: string | null;
+            /**
+             * Retention Days
+             * @description JOBBEAT_RETENTION_DAYS, for the docs blurb
+             * @default 30
+             */
+            retention_days: number;
+            /**
+             * Max Runs Per Job
+             * @description JOBBEAT_MAX_RUNS_PER_JOB, for the docs blurb
+             * @default 500
+             */
+            max_runs_per_job: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -523,6 +568,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_setup_api_v1_setup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                jobbeat_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

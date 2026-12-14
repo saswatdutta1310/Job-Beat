@@ -36,7 +36,8 @@ def test_locked_mode_blocks_reads_without_session(monkeypatch):
     assert client.get("/api/v1/jobs/db-01:backup-db").status_code == 401
     assert client.get("/api/v1/jobs/db-01:backup-db/runs").status_code == 401
     # healthz, metrics and the SPA stay open; ingest auth is separate
-    assert client.get("/healthz").json() == {"status": "ok", "auth": "locked"}
+    health = client.get("/healthz").json()
+    assert health["status"] == "ok" and health["auth"] == "locked"
     assert client.get("/metrics").status_code == 200
     assert client.get("/").status_code == 200
     hb = {"host_id": "login-host", "hostname": "l", "agent_version": "0",
